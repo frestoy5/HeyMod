@@ -37,7 +37,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "moe.ono"
+        applicationId = "moe.hey"
         buildConfigField("String", "BUILD_UUID", "\"${buildUUID}\"")
         buildConfigField("String", "TAG", "\"[ono]\"")
         buildConfigField("long", "BUILD_TIMESTAMP", "${System.currentTimeMillis()}L")
