@@ -1,11 +1,7 @@
 <div align="center">
     <h1> OUO </h1>
 
-[![Telegram](https://img.shields.io/static/v1?label=Telegram&message=Channel&color=0088cc)](https://t.me/ouom_pub)
-[![Telegram](https://img.shields.io/static/v1?label=Telegram&message=CI&color=0088cc)](https://t.me/ono_ci)
-[![Telegram](https://img.shields.io/static/v1?label=Telegram&message=Chat&color=0088cc)](https://t.me/ouom_chat)
-
-QQ, Now with Superpowers
+QQ, Now with Zako
 </div>
 
 > [!WARNING]  
@@ -71,24 +67,12 @@ QQ, Now with Superpowers
 ### 其它
 - 支持 native hook
 
-### 优化
-- 减小模块体积
-
 ### 已知问题/等待修复
 > 如果你有能力且有时间修复，可以给我提 pr，谢谢啦
 
 - 协议包有时无法正确发出，但无法找到稳定复现的方式
 - 开启气泡重定向后部分用户无法在气泡商店显示应用按钮
 
-# Support / 赞助
-
-### 请直接联系 [@ouom_bot](https://t.me/ouom_bot)
-
-- 开发者目前是学生，主要经济来源来自家庭支持，但业余活动仍需一定支出。您可以自由选择是否捐助。
-- 赞助完全自愿，赞助者不会获得任何特权，且不赞助的用户依然可以使用所有功能。
-- 请注意，赞助后不支持退款或折现等选项。
-- 如果您所在的地区无法访问上面的链接，请尝试使用代理。
-- 赞助者可以选择是否在 [赞助者名单](sponsors.md) 中公示您的昵称。
 
 感谢您的支持与理解！
 
