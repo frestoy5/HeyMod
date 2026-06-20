@@ -381,7 +381,7 @@ public class QSettingsInjector extends ApiHookItem {
                             }
                         }
                         if (getConfigMethod != null) break;
-                        clazz = clazz.getSuperclass(); // 👈 已修正为 getSuperclass()
+                        clazz = clazz.getSuperclass(); // 👈 标准 getSuperclass()
                     }
 
                     if (getConfigMethod != null && configBaseClass != null && rightTextClass != null) {
@@ -592,7 +592,7 @@ public class QSettingsInjector extends ApiHookItem {
                     int targetItemIdx = (style == 2) ? 2 : AppConfig.qqSettingItemIndex;
 
                     if (targetGroupIdx >= 0 && targetGroupIdx < resultList.size()) {
-                        Object targetGroup = resultList[targetGroupIdx];
+                        Object targetGroup = resultList.get(targetGroupIdx); // 👈 完美修正为 .get() 列表访问方法
 
                         Method getGroupItemsMethod = null;
                         for (Method m : targetGroup.getClass().getDeclaredMethods()) {
