@@ -35,27 +35,29 @@ import moe.ono.util.Logger;
 @HookItem(path = "设置模块入口")
 public class QSettingsInjector extends ApiHookItem {
 
-    // 安全防御虚拟 ID
-    private static final int FAKE_ZZZ_ICON_ID = 1008611;
+    // 🛡️ ONO 专属虚拟 ID（与 Zzz 的 1008611 彻底隔离，防止宿主图片回调冲突）
+    private static final int FAKE_ONO_ICON_ID = 1008612;
 
     // ========================================================
     // ⚙️ ONO 自适应配置面板 (对应 Zzz 的 AppConfig)
-    // 为了防止跨项目编译缺失，我们将其作为内部类声明在此处。
-    // 您可以直接在这里修改默认值，或者在此处将字段读取重定向到 ONO 现有的 SP 存取器中。
     // ========================================================
     private static class AppConfig {
-        public static int qqSettingIconStyle = 0;      // 0: 默认(appIconStyle) 1: 默认 2: 甘城猫猫(爱心) 3: 猫娘杂鱼 4: 本地自定义路径
-        public static String qqSettingIconPath = "";   // 自定义图片本地绝对路径
-        public static int appIconStyle = 0;            // 内置图标样式默认值
-        public static String qqSettingName = "ONO";    // 菜单项显示的名字
-        public static boolean qqSettingShowVersion = true; // 是否在右侧显示版本号
-        public static String qqSettingRightText = "";  // 右侧副标题自定义文本
-        public static boolean qqSettingShowArrow = true;   // 是否显示右侧箭头
-        public static boolean qqSettingShowRedDot = false; // 是否显示红点
-        public static int qqSettingEntryStyle = 1;     // 0: 隐藏 1: 独立分组卡片样式 2: 融合已有卡片样式
-        public static int qqSettingGroupIndex = 2;     // 融合模式下的目标分组索引
-        public static int qqSettingItemSize = 2;       // 融合模式下允许融合的目标分组最小 Item 数量
-        public static int qqSettingItemIndex = 2;      // 融合模式下的目标插入 Item 索引位置
+        public static int qqSettingIconStyle = 0;          // 0: 默认(appIconStyle) 1: 默认 2: 甘城猫猫(爱心) 3: 猫娘杂鱼 4: 本地自定义路径
+        public static String qqSettingIconPath = "";       // 自定义图片本地绝对路径
+        public static int appIconStyle = 0;                // 内置图标样式默认值
+        public static String qqSettingName = "ONO";        // 菜单项显示的名字
+        
+        // 🚀 【选择性小字开关】：控制右侧副标题小字是否呈现
+        public static boolean qqSettingShowRightText = true; // true: 显示右侧小字; false: 隐藏右侧小字
+        public static boolean qqSettingShowVersion = true;   // 是否在右侧显示版本号 (在开启小字时生效)
+        public static String qqSettingRightText = "";        // 右侧自定义文本 (在开启小字且关闭版本显示时生效)
+        
+        public static boolean qqSettingShowArrow = true;       // 是否显示右侧箭头
+        public static boolean qqSettingShowRedDot = false;     // 是否显示红点
+        public static int qqSettingEntryStyle = 1;         // 0: 隐藏 1: 独立分组卡片样式 2: 融合已有卡片样式
+        public static int qqSettingGroupIndex = 2;         // 融合模式下的目标分组索引
+        public static int qqSettingItemSize = 2;           // 融合模式下允许融合的目标分组最小 Item 数量
+        public static int qqSettingItemIndex = 2;          // 融合模式下的目标插入 Item 索引位置
     }
 
     /**
@@ -77,8 +79,6 @@ public class QSettingsInjector extends ApiHookItem {
             }
 
             // 2. 确定最终使用的内置图标类型
-            // 映射关系：0:默认(ic_launcher) 1:隐藏(ic_launcher) 2:爱心(ic_launcher_cat_heart) 3:杂鱼(ic_launcher_cat_zayu)
-            // 🚀 【完美映射修复】：使用显式一比一 switch 匹配，彻底消除减法运算导致的爱心变 ONO、杂鱼变爱心错位 Bug！
             int finalStyle;
             if (style == 0) {
                 finalStyle = AppConfig.appIconStyle;
@@ -87,7 +87,7 @@ public class QSettingsInjector extends ApiHookItem {
                     case 1: finalStyle = 0; break;    // 默认 ONO 图标
                     case 2: finalStyle = 2; break;    // 甘城猫猫 (爱心)
                     case 3: finalStyle = 3; break;    // 猫娘杂鱼
-                    default: finalStyle = 0; break;   // 本地图片加载失败时，安全降级到默认 ONO
+                    default: finalStyle = 0; break;   // 安全降级到默认 ONO
                 }
             }
 
@@ -329,10 +329,12 @@ public class QSettingsInjector extends ApiHookItem {
                         Object[] args = new Object[params.length];
                         if (params.length >= 4) {
                             args[0] = context;
-                            args[1] = 10;
+                            // 🛡️ 强制回归 ONO 专属 Item ID (R.id.OnO_settingEntryItem)，不与 Zzz (10) 重叠冲突
+                            args[1] = R.id.OnO_settingEntryItem;
                             String settingName = AppConfig.qqSettingName;
-                            args[2] = (settingName == null || settingName.trim().isEmpty()) ? "ONO" : settingName; // 👈 动态应用用户设置的名字，防止为空
-                            args[3] = FAKE_ZZZ_ICON_ID;     // 👈 强制使用虚拟 ID，交由上面的 setImageResource 统一代理
+                            args[2] = (settingName == null || settingName.trim().isEmpty()) ? "ONO" : settingName;
+                            // 🛡️ 强制使用 ONO 专属虚拟 ID (1008612)，避免加载 Zzz 图标时的系统级冲突
+                            args[3] = FAKE_ONO_ICON_ID;     
                             for (int i = 4; i < params.length; i++) {
                                 if (params[i] == boolean.class) args[i] = false;
                                 else if (params[i] == int.class) args[i] = 0;
@@ -381,7 +383,7 @@ public class QSettingsInjector extends ApiHookItem {
                             }
                         }
                         if (getConfigMethod != null) break;
-                        clazz = clazz.getSuperclass(); // 👈 标准 getSuperclass()
+                        clazz = clazz.getSuperclass(); // 👈 黄金对齐点：已修正为 getSuperclass()
                     }
 
                     if (getConfigMethod != null && configBaseClass != null && rightTextClass != null) {
@@ -390,6 +392,7 @@ public class QSettingsInjector extends ApiHookItem {
                         XposedBridge.hookMethod(getConfigMethod, new XC_MethodHook() {
                             @Override
                             protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                                // 🛡️ 本地隔离强校验：防冲突核心，绝不影响 Zzz 生成的布局实例
                                 if (param.thisObject != finalZzzEntry) return;
                                 Object configObj = param.getResult();
                                 if (configObj == null) return;
@@ -401,7 +404,7 @@ public class QSettingsInjector extends ApiHookItem {
                                     // ⚡ 【双重属性克隆与动态版本配平】
                                     // ========================================================
 
-                                    // A. 提取原有左侧配置 (LeftConfig，支持 I 方法及 getLeftConfig 降级容灾)
+                                    // A. 提取原有左侧配置 (LeftConfig)
                                     Object leftConfig = null;
                                     try {
                                         leftConfig = XposedHelpers.callMethod(configObj, "I");
@@ -417,23 +420,24 @@ public class QSettingsInjector extends ApiHookItem {
                                         return;
                                     }
 
-                                    // 🚀 【动态版本适配】：判断是否开启版本号显示。
-                                    // 若开启，动态获取模块当前安装的真实版本号，解决升级后因旧配置文件导致版本显示滞后的问题。
-                                    String resolvedRightText;
-                                    if (AppConfig.qqSettingShowVersion) {
-                                        try {
-                                            resolvedRightText = "v" + context.getPackageManager().getPackageInfo("moe.ono", 0).versionName;
-                                        } catch (Exception e) {
-                                            resolvedRightText = "v1.0.0"; // 异常降级 fallback 方案
+                                    // 🚀 【右侧文本选择性开关与动态版本适配】
+                                    String resolvedRightText = "";
+                                    if (AppConfig.qqSettingShowRightText) { // 开关开启时才显示右侧小字
+                                        if (AppConfig.qqSettingShowVersion) {
+                                            try {
+                                                resolvedRightText = "v" + context.getPackageManager().getPackageInfo("moe.ono", 0).versionName;
+                                            } catch (Exception e) {
+                                                resolvedRightText = "v1.0.0";
+                                            }
+                                        } else {
+                                            resolvedRightText = AppConfig.qqSettingRightText;
                                         }
-                                    } else {
-                                        resolvedRightText = AppConfig.qqSettingRightText;
                                     }
 
                                     // B. 重新实例化我们的右侧配置类 (x$c$g)
                                     Object myRightConfig = XposedHelpers.newInstance(
                                             rightTextClass,
-                                            resolvedRightText, // 👈 载入动态对齐后的已读/版本号状态文本
+                                            resolvedRightText, // 👈 载入动态已读/版本号状态文本（可选控制）
                                             AppConfig.qqSettingShowArrow,
                                             AppConfig.qqSettingShowRedDot
                                     );
@@ -461,7 +465,6 @@ public class QSettingsInjector extends ApiHookItem {
                                     }
 
                                     if (origClickValue != null) {
-                                        // 优先通过调用公共的 x() 方法绑定，防止反射写入 final 限制
                                         Method setClickMethodEx = null;
                                         for (Method m : myX.getClass().getMethods()) {
                                             if (m.getName().equals("x") && m.getParameterTypes().length == 1 && android.view.View.OnClickListener.class.isAssignableFrom(m.getParameterTypes()[0])) {
@@ -492,11 +495,9 @@ public class QSettingsInjector extends ApiHookItem {
                                                 Logger.d("QSettingsInjector", "  ├─ 通过反射字段强写成功移植点击事件");
                                             }
                                         }
-                                    } else {
-                                        Logger.d("QSettingsInjector", "  ⚠️ 未能在原始 configObj 中捕捉到已绑定的点击事件");
                                     }
 
-                                    // 2. 向上递归：同步复制原先的曝光埋点事件 (com.tencent.mobileqq.widget.listitem.g)
+                                    // 2. 向上递归：同步复制原先的曝光埋点事件 (g)
                                     Class<?> gInterfaceClass = Initiator.load("com.tencent.mobileqq.widget.listitem.g");
                                     Object origExposeValue = null;
                                     if (gInterfaceClass != null) {
@@ -592,7 +593,7 @@ public class QSettingsInjector extends ApiHookItem {
                     int targetItemIdx = (style == 2) ? 2 : AppConfig.qqSettingItemIndex;
 
                     if (targetGroupIdx >= 0 && targetGroupIdx < resultList.size()) {
-                        Object targetGroup = resultList.get(targetGroupIdx); // 👈 完美修正为 .get() 列表访问方法
+                        Object targetGroup = resultList.get(targetGroupIdx); // 👈 已修正为标准的 .get()
 
                         Method getGroupItemsMethod = null;
                         for (Method m : targetGroup.getClass().getDeclaredMethods()) {
@@ -630,7 +631,8 @@ public class QSettingsInjector extends ApiHookItem {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                     int resId = (int) param.args[0];
-                    if (resId == FAKE_ZZZ_ICON_ID) {
+                    // 🛡️ 仅拦截 ONO 专属虚拟 ID (1008612)，防止拦截到 Zzz (1008611) 从而发生覆盖冲突
+                    if (resId == FAKE_ONO_ICON_ID) {
                         ImageView view = (ImageView) param.thisObject;
                         Context context = view.getContext();
                         Drawable drawable = loadCustomIcon(context);
