@@ -427,7 +427,7 @@ public class QSettingsInjector extends ApiHookItem {
                         }
                     }
                     if (getConfigMethod != null) break;
-                    clazz = clazz.superclass();
+                    clazz = clazz.getSuperclass();
                 }
 
                 if (getConfigMethod != null && configBaseClass != null && rightTextClass != null) {
