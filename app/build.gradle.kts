@@ -15,7 +15,7 @@ plugins {
 }
 
 android {
-    namespace = "moe.ono"
+    namespace = "moe.hey"
     compileSdk = 35
 
     val buildUUID = UUID.randomUUID()
