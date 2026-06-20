@@ -53,17 +53,7 @@ class QQMessageFetcherResultDialog(context: Context) : BottomPopupView(context) 
                         jsonViewer.visibility = VISIBLE
                         copyText = jsonViewer.getJSONString()
                     }
-                    "pb (elem)" -> {
-                        try {
-                            val result = content?.getJSONObject("6")
-                                ?.getJSONObject("3")
-                                ?.getJSONObject("1")
-                                ?.getJSONArray("2")
-
-                            if (result != null) {
-                                jsonViewer.setJson(result)
-                            }
-                        } catch (e: Exception) {
+                    catch (e: Exception) {
                             val result = content?.getJSONObject("6")
                                 ?.getJSONObject("3")
                                 ?.getJSONObject("1")
