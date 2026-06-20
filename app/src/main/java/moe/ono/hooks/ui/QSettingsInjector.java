@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
 
@@ -22,6 +23,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import moe.ono.R;
 import moe.ono.activity.OUOSettingActivity;
+import moe.ono.config.AppConfig;
 import moe.ono.config.CacheConfig;
 import moe.ono.hooks.XHook;
 import moe.ono.hooks._base.ApiHookItem;
@@ -35,59 +37,18 @@ import moe.ono.util.Logger;
 public class QSettingsInjector extends ApiHookItem {
 
     // 安全防御虚拟 ID
-    private static final int FAKE_ONO_ICON_ID = 1008611;
-
-    // --- ⚙️ 模块个性化配置获取层 ---
-    // 您可以将这些静态方法直接对接您的 SP 或 moe.ono.config 里的配置
-    private static int getSettingIconStyle() { 
-        // 0: 默认(launcher) 1: 隐藏/默认 2: 甘城猫猫(爱心) 3: 猫娘杂鱼 4: 本地自定义图片路径
-        return 0; 
-    }
-    private static String getSettingIconPath() { 
-        return ""; // 自定义图片本地绝对路径
-    }
-    private static int getAppIconStyle() { 
-        return 0; // 内置图标样式默认值
-    }
-    private static String getSettingName() { 
-        return "ONO"; 
-    }
-    private static boolean isShowVersion() { 
-        return true; // 是否在右侧显示版本号
-    }
-    private static String getSettingRightText() { 
-        return ""; // 右侧副标题自定义文本
-    }
-    private static boolean isShowArrow() { 
-        return true; // 是否显示右侧箭头
-    }
-    private static boolean isShowRedDot() { 
-        return false; // 是否显示红点
-    }
-    private static int getSettingEntryStyle() { 
-        // 0: 隐藏 1: 独立分组卡片样式 2: 融合拼接入已有分组样式
-        return 1; 
-    }
-    private static int getSettingGroupIndex() { 
-        return 2; // 融合模式下的目标分组索引
-    }
-    private static int getSettingItemSize() { 
-        return 2; // 融合模式下允许融合的目标分组最小 Item 数量
-    }
-    private static int getSettingItemIndex() { 
-        return 2; // 融合模式下的目标插入 Item 索引位置
-    }
+    private static final int FAKE_ZZZ_ICON_ID = 1008611;
 
     /**
-     * 根据设置 rules，自适应返回要显示的菜单项 Icon
+     * 👑 [重构加载层]：根据设置的自定义规则，自适应返回要显示的菜单项 Icon
      */
-    private static Drawable loadCustomIcon(Context context) {
+    private Drawable loadCustomIcon(Context context) {
         try {
-            int style = getSettingIconStyle();
-
-            // 1. 本地自定义路径图片
+            int style = AppConfig.qqSettingIconStyle;
+            
+            // 1. 如果选择了加载本地自定义路径图片
             if (style == 4) {
-                String path = getSettingIconPath();
+                String path = AppConfig.qqSettingIconPath;
                 if (path != null && !path.isEmpty() && new File(path).exists()) {
                     Bitmap bitmap = BitmapFactory.decodeFile(path);
                     if (bitmap != null) {
@@ -97,37 +58,30 @@ public class QSettingsInjector extends ApiHookItem {
             }
 
             // 2. 确定最终使用的内置图标类型
+            // 映射关系：0:默认(ic_launcher) 1:隐藏(ic_launcher) 2:爱心(ic_launcher_cat_heart) 3:杂鱼(ic_launcher_cat_zayu)
+            // 🚀 【完美映射修复】：使用显式一比一 switch 匹配，彻底消除减法运算导致的爱心变 ONO、杂鱼变爱心错位 Bug！
             int finalStyle;
             if (style == 0) {
-                finalStyle = getAppIconStyle();
+                finalStyle = AppConfig.appIconStyle;
             } else {
                 switch (style) {
-                    case 1: finalStyle = 0; break;
-                    case 2: finalStyle = 2; break; // 爱心
-                    case 3: finalStyle = 3; break; // 杂鱼
-                    default: finalStyle = 0; break;
+                    case 1: finalStyle = 0; break;    // 默认 ONO 图标
+                    case 2: finalStyle = 2; break;    // 甘城猫猫 (爱心)
+                    case 3: finalStyle = 3; break;    // 猫娘杂鱼
+                    default: finalStyle = 0; break;   // 本地图片加载失败时，安全降级到默认 ONO
                 }
             }
 
-            // 跨包/宿主资源适配安全调取
-            Context moduleContext = null;
-            try {
-                moduleContext = context.createPackageContext("moe.ono", Context.CONTEXT_IGNORE_SECURITY);
-            } catch (Exception ignored) {}
-
-            Context targetContext = moduleContext != null ? moduleContext : context;
-            String pkgName = targetContext.getPackageName();
-            android.content.res.Resources res = targetContext.getResources();
-
+            // 跨包安全调取模块图标资源
+            Context moduleContext = context.createPackageContext("moe.ono", Context.CONTEXT_IGNORE_SECURITY);
+            android.content.res.Resources res = moduleContext.getResources();
             int resId = 0;
             if (finalStyle == 2) {
-                resId = res.getIdentifier("ic_launcher_cat_heart", "mipmap", pkgName);
+                resId = res.getIdentifier("ic_launcher_cat_heart", "mipmap", "moe.ono");
             } else if (finalStyle == 3) {
-                resId = res.getIdentifier("ic_launcher_cat_zayu", "mipmap", pkgName);
-            }
-
-            if (resId == 0) {
-                resId = res.getIdentifier("ic_launcher", "mipmap", pkgName);
+                resId = res.getIdentifier("ic_launcher_cat_zayu", "mipmap", "moe.ono");
+            } else {
+                resId = res.getIdentifier("ic_launcher", "mipmap", "moe.ono");
             }
 
             if (resId != 0) {
@@ -139,47 +93,17 @@ public class QSettingsInjector extends ApiHookItem {
         return null;
     }
 
-    /**
-     * 挂载全局 ImageView 资源拦截网
-     */
-    private void hookImageViewSetImageResource() {
-        try {
-            XposedHelpers.findAndHookMethod(android.widget.ImageView.class, "setImageResource", int.class, new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                    int resId = (int) param.args[0];
-                    if (resId == FAKE_ONO_ICON_ID) {
-                        android.widget.ImageView view = (android.widget.ImageView) param.thisObject;
-                        Context context = view.getContext();
-                        Drawable drawable = loadCustomIcon(context);
-                        if (drawable != null) {
-                            view.setImageDrawable(drawable);
-                        } else {
-                            // 降级提取 ONO 应用自身图标
-                            try {
-                                view.setImageDrawable(context.getPackageManager().getApplicationIcon("moe.ono"));
-                            } catch (Exception e) {
-                                Logger.e("QSettingsInjector", "降级提取 ONO 图标失败: " + e.getMessage());
-                            }
-                        }
-                        param.setResult(null); // 拦截成功，不再调用宿主默认逻辑
-                    }
-                }
-            });
-        } catch (Throwable e) {
-            Logger.e("QSettingsInjector", "Hook ImageView.setImageResource 失败: " + e.getMessage());
-        }
-    }
-
     private void injectSettingEntryForMainSettingConfigProvider() throws ReflectiveOperationException {
+        // 8.9.70+
         Class<?> kMainSettingFragment = Initiator.load("com.tencent.mobileqq.setting.main.MainSettingFragment");
         if (kMainSettingFragment != null) {
             Class<?> kMainSettingConfigProvider = Initiator.load("com.tencent.mobileqq.setting.main.MainSettingConfigProvider");
             Class<?> kNewSettingConfigProvider = Initiator.load("com.tencent.mobileqq.setting.main.NewSettingConfigProvider");
 
+            // QQ 9.3.10 混淆名搜索
             String[] obfNames = new String[]{
                     "com.tencent.mobileqq.setting.main.b",  // 9.2.30
-                    "com.tencent.mobileqq.setting.main.c",  // 9.3.10
+                    "com.tencent.mobileqq.setting.main.c",  // 猜测 9.3.10
                     "com.tencent.mobileqq.setting.main.d",  // 备选
                     "com.tencent.mobileqq.setting.main.a"   // 备选
             };
@@ -211,6 +135,7 @@ public class QSettingsInjector extends ApiHookItem {
                 throw new IllegalStateException("getItemProcessList methods not found");
             }
 
+            // 查找 AbstractItemProcessor
             Class<?> kAbstractItemProcessor = null;
             String[] processorCandidates = new String[]{
                     "com.tencent.mobileqq.setting.main.processor.AccountSecurityItemProcessor",
@@ -231,6 +156,7 @@ public class QSettingsInjector extends ApiHookItem {
                 throw new IllegalStateException("kAbstractItemProcessor == null");
             }
 
+            // QQ 9.3.10 SimpleItemProcessor 混淆名
             final String[] possibleSimpleItemProcessorNames = new String[]{
                     "com.tencent.mobileqq.setting.processor.g",
                     "com.tencent.mobileqq.setting.processor.h",
@@ -266,6 +192,7 @@ public class QSettingsInjector extends ApiHookItem {
 
             Class<?> kSimpleItemProcessor = possibleSimpleItemProcessorCandidates.get(0);
 
+            // 查找 setOnClickListener 方法
             Method setOnClickListener = null;
             for (Method m : kSimpleItemProcessor.getDeclaredMethods()) {
                 Class<?>[] argt = m.getParameterTypes();
@@ -329,7 +256,6 @@ public class QSettingsInjector extends ApiHookItem {
             try {
                 c = kSimpleItemProcessor.getDeclaredConstructor(args);
                 argc = args.length;
-                Logger.d("QSettingsInjector", "使用 " + argc + " 参数构造函数");
                 break;
             } catch (NoSuchMethodException ignored) {
             }
@@ -342,7 +268,6 @@ public class QSettingsInjector extends ApiHookItem {
                 if (paramTypes.length >= 4) {
                     c = ctor;
                     argc = paramTypes.length;
-                    Logger.d("QSettingsInjector", "使用 " + argc + " 参数构造函数 (自动发现)");
                     break;
                 }
             }
@@ -356,293 +281,300 @@ public class QSettingsInjector extends ApiHookItem {
         ctorArgCount = argc;
 
         return XHook.afterAlways(50, param -> {
-            List<Object> result = (List<Object>) param.getResult();
-            Context ctx = (Context) param.args[0];
+            Context context = (Context) param.args[0];
+            List<Object> resultList = (List<Object>) param.getResult();
+            if (resultList == null || resultList.isEmpty()) return;
 
-            Parasitics.injectModuleResources(ctx.getResources());
-
-            // 1. 创建 entryItem 处理器
-            final Object entryItem;
             try {
-                Object[] args = new Object[ctorArgCount];
-                args[0] = ctx;
-                args[1] = R.id.OnO_settingEntryItem;
-                String finalName = getSettingName();
-                args[2] = (finalName == null || finalName.trim().isEmpty()) ? "ONO" : finalName;
-                args[3] = FAKE_ONO_ICON_ID; // 👈 代理传入虚拟 ID 避免资源加载问题
+                Parasitics.injectModuleResources(context.getResources());
 
-                if (ctorArgCount > 4) {
-                    for (int i = 4; i < ctorArgCount; i++) {
-                        args[i] = null;
+                Class<?> itemProcessorClass = kSimpleItemProcessor;
+                Class<?> function0Class = Initiator.load("kotlin.jvm.functions.Function0");
+                Class<?> unitClass = Initiator.load("kotlin.Unit");
+                Object unitInstance = XposedHelpers.getStaticObjectField(unitClass, "INSTANCE");
+
+                Method setClickMethod = null;
+                for (Method m : itemProcessorClass.getMethods()) {
+                    if (m.getParameterTypes().length == 1 && m.getParameterTypes()[0] == function0Class) {
+                        setClickMethod = m;
+                        break;
                     }
                 }
-                entryItem = ctorSimpleItemProcessor.newInstance(args);
-                Logger.d("QSettingsInjector", "创建 EntryItem 成功");
-            } catch (Exception e) {
-                Logger.e("QSettingsInjector", "创建 EntryItem 失败: " + e.getMessage());
-                return;
-            }
+                if (setClickMethod == null) return;
 
-            // 2. 绑定点击触发监听器
-            try {
-                Class<?> thatFunction0 = setOnClickListener.getParameterTypes()[0];
-                Object theUnit = thatFunction0.getClassLoader()
-                        .loadClass("kotlin.Unit").getField("INSTANCE").get(null);
-                ClassLoader hostClassLoader = Initiator.getHostClassLoader();
-
-                Object func0 = Proxy.newProxyInstance(hostClassLoader, new Class<?>[]{thatFunction0}, (proxy, method, args) -> {
-                    if (method.getName().equals("invoke") || method.getName().equals("onClick")) {
-                        onSettingEntryClick(ctx);
-                        return theUnit;
+                // 1. 反射实例化我们的单项 ItemProcessor
+                Object zzzEntry = null;
+                for (Constructor<?> constructor : itemProcessorClass.getConstructors()) {
+                    try {
+                        Class<?>[] params = constructor.getParameterTypes();
+                        Object[] args = new Object[params.length];
+                        if (params.length >= 4) {
+                            args[0] = context;
+                            args[1] = 10;
+                            String settingName = AppConfig.qqSettingName;
+                            args[2] = (settingName == null || settingName.trim().isEmpty()) ? "ONO" : settingName; // 👈 动态应用用户设置的名字，防止为空
+                            args[3] = FAKE_ZZZ_ICON_ID;     // 👈 强制使用虚拟 ID，交由上面的 setImageResource 统一代理
+                            for (int i = 4; i < params.length; i++) {
+                                if (params[i] == boolean.class) args[i] = false;
+                                else if (params[i] == int.class) args[i] = 0;
+                                else args[i] = null;
+                            }
+                            zzzEntry = constructor.newInstance(args);
+                            if (zzzEntry != null) break;
+                        }
+                    } catch (Exception ignored) {
                     }
-                    return method.invoke(this, args);
-                });
-
-                setOnClickListener.invoke(entryItem, func0);
-            } catch (Exception e) {
-                Logger.e("QSettingsInjector", "设置点击监听失败: " + e.getMessage());
-                return;
-            }
-
-            // ========================================================
-            // 🚀 [重构配置层] 动态拦截并穿透重构由 entryItem 返回的 Config 布局实例
-            // ========================================================
-            try {
-                Class<?> configBaseClass = Initiator.load("com.tencent.mobileqq.widget.listitem.a");
-                Class<?> rightTextClass = Initiator.load("com.tencent.mobileqq.widget.listitem.x$c$g");
-
-                if (rightTextClass == null) {
-                    // 自适应动态补足寻找备选混淆路径
-                    rightTextClass = Initiator.load("com.tencent.mobileqq.widget.listitem.x$c$g");
                 }
 
-                // 递归查找父类中无参并返回 a (Config 根基类) 实例的方法
-                Method getConfigMethod = null;
-                Class<?> clazz = entryItem.getClass();
-                while (clazz != null && clazz != Object.class) {
-                    for (Method m : clazz.getDeclaredMethods()) {
-                        if (m.getParameterTypes().length == 0 && configBaseClass != null && configBaseClass.isAssignableFrom(m.getReturnType())) {
-                            getConfigMethod = m;
-                            break;
+                if (zzzEntry == null) return;
+
+                final Object finalZzzEntry = zzzEntry;
+                Object onClickProxy = Proxy.newProxyInstance(Initiator.getHostClassLoader(), new Class<?>[]{function0Class}, (proxy, method, args) -> {
+                    if (method.getName().equals("invoke")) {
+                        try {
+                            Intent intent = new Intent(context, OUOSettingActivity.class);
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            context.startActivity(intent);
+                        } catch (Exception e) {
+                            Logger.e("QSettingsInjector", "启动模块失败: " + e.getMessage());
                         }
                     }
-                    if (getConfigMethod != null) break;
-                    clazz = clazz.getSuperclass();
-                }
+                    return unitInstance;
+                });
 
-                if (getConfigMethod != null && configBaseClass != null && rightTextClass != null) {
-                    Logger.d("QSettingsInjector", "成功捕获配置生成函数: " + getConfigMethod.getName());
+                setClickMethod.invoke(zzzEntry, onClickProxy);
 
-                    final Class<?> finalRightTextClass = rightTextClass;
-                    XposedBridge.hookMethod(getConfigMethod, new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam hookParam) throws Throwable {
-                            if (hookParam.thisObject != entryItem) return;
-                            Object configObj = hookParam.getResult();
-                            if (configObj == null) return;
+                // ========================================================
+                // 🚀 终极解法：直接穿透重构我们 zzzEntry 返回的那个 x 实例
+                // ========================================================
+                try {
+                    Class<?> configBaseClass = Initiator.load("com.tencent.mobileqq.widget.listitem.a");
+                    Class<?> rightTextClass = Initiator.load("com.tencent.mobileqq.widget.listitem.x$c$g");
 
-                            try {
-                                // A. 提取原有 LeftConfig 属性信息
-                                Object leftConfig = null;
+                    // 🔍 使用 declaredMethods 往上递归遍历父类，100% 击穿 protected/包访问控制限制！
+                    Method getConfigMethod = null;
+                    Class<?> clazz = zzzEntry.getClass();
+                    while (clazz != null && clazz != Object.class) {
+                        for (Method m : clazz.getDeclaredMethods()) {
+                            if (m.getParameterTypes().length == 0 && configBaseClass != null && configBaseClass.isAssignableFrom(m.getReturnType())) {
+                                getConfigMethod = m;
+                                break;
+                            }
+                        }
+                        if (getConfigMethod != null) break;
+                        clazz = clazz.getSuperclass(); // 👈 黄金对齐点：已修正为标准的 getSuperclass()
+                    }
+
+                    if (getConfigMethod != null && configBaseClass != null && rightTextClass != null) {
+                        Logger.d("QSettingsInjector", "🎯 成功捕获并定位到配置生成函数: " + getConfigMethod.getName());
+
+                        XposedBridge.hookMethod(getConfigMethod, new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                                if (param.thisObject != finalZzzEntry) return;
+                                Object configObj = param.getResult();
+                                if (configObj == null) return;
+
+                                Logger.d("QSettingsInjector", "👉 命中单项 Config 生成！正在动态注入右侧属性...");
+
                                 try {
-                                    leftConfig = XposedHelpers.callMethod(configObj, "I");
-                                } catch (Throwable ignored) {
+                                    // ========================================================
+                                    // ⚡ 【双重属性克隆与动态版本配平】
+                                    // ========================================================
+
+                                    // A. 提取原有左侧配置 (LeftConfig，支持 I 方法及 getLeftConfig 降级容灾)
+                                    Object leftConfig = null;
                                     try {
-                                        leftConfig = XposedHelpers.callMethod(configObj, "getLeftConfig");
+                                        leftConfig = XposedHelpers.callMethod(configObj, "I");
                                     } catch (Throwable t) {
-                                        Logger.e("QSettingsInjector", "提取 LeftConfig 失败: " + t.getMessage());
-                                    }
-                                }
-
-                                if (leftConfig == null) {
-                                    return;
-                                }
-
-                                // B. 动态匹配决定右侧属性文字
-                                String resolvedRightText = getSettingRightText();
-                                if (isShowVersion()) {
-                                    try {
-                                        resolvedRightText = "v" + ctx.getPackageManager().getPackageInfo("moe.ono", 0).versionName;
-                                    } catch (Exception e) {
-                                        resolvedRightText = "v1.0.0";
-                                    }
-                                }
-
-                                // C. 构建新的 RightTextConfig (x$c$g)
-                                Object myRightConfig = XposedHelpers.newInstance(
-                                        finalRightTextClass,
-                                        resolvedRightText,
-                                        isShowArrow(),
-                                        isShowRedDot()
-                                );
-
-                                // D. 重构并克隆一个新的列表显示行配置实例 (x)
-                                Object myX = XposedHelpers.newInstance(configObj.getClass(), leftConfig, myRightConfig);
-
-                                // E. 递归查找原实例中绑定的点击事件 (View.OnClickListener)，移植并安全注入新实例
-                                Object origClickValue = null;
-                                Class<?> c = configObj.getClass();
-                                while (c != null && c != Object.class) {
-                                    for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                                        if (android.view.View.OnClickListener.class.isAssignableFrom(f.getType())) {
-                                            f.setAccessible(true);
-                                            origClickValue = f.get(configObj);
-                                            break;
+                                        try {
+                                            leftConfig = XposedHelpers.callMethod(configObj, "getLeftConfig");
+                                        } catch (Throwable tx) {
+                                            Logger.e("QSettingsInjector", "提取原有 LeftConfig 失败");
                                         }
                                     }
-                                    if (origClickValue != null) break;
-                                    c = c.getSuperclass();
-                                }
 
-                                if (origClickValue != null) {
-                                    Method setClickMethod = null;
-                                    for (Method m : myX.getClass().getMethods()) {
-                                        if (m.getName().equals("x") && m.getParameterTypes().length == 1 &&
-                                                android.view.View.OnClickListener.class.isAssignableFrom(m.getParameterTypes()[0])) {
-                                            setClickMethod = m;
-                                            break;
-                                        }
+                                    if (leftConfig == null) {
+                                        return;
                                     }
-                                    if (setClickMethod != null) {
-                                        setClickMethod.invoke(myX, origClickValue);
+
+                                    // 🚀 【动态版本适配】：判断是否开启版本号显示。
+                                    // 若开启，动态获取模块当前安装的真实版本号，解决升级后因旧配置文件导致版本显示滞后的问题。
+                                    String resolvedRightText;
+                                    if (AppConfig.qqSettingShowVersion) {
+                                        try {
+                                            resolvedRightText = "v" + context.getPackageManager().getPackageInfo("moe.ono", 0).versionName;
+                                        } catch (Exception e) {
+                                            resolvedRightText = "v1.0.0"; // 异常降级 fallback 方案
+                                        }
                                     } else {
-                                        Class<?> writeClz = myX.getClass();
-                                        while (writeClz != null && writeClz != Object.class) {
+                                        resolvedRightText = AppConfig.qqSettingRightText;
+                                    }
+
+                                    // B. 重新实例化我们的右侧配置类 (x$c$g)
+                                    Object myRightConfig = XposedHelpers.newInstance(
+                                            rightTextClass,
+                                            resolvedRightText, // 👈 载入动态对齐后的已读/版本号状态文本
+                                            AppConfig.qqSettingShowArrow,
+                                            AppConfig.qqSettingShowRedDot
+                                    );
+
+                                    // C. 重构一个新的 x 实例
+                                    Object myX = XposedHelpers.newInstance(configObj.getClass(), leftConfig, myRightConfig);
+
+                                    // ========================================================
+                                    // ⚡ 【事件复制】：读取旧实例中的点击/曝光事件，安全注入新实例
+                                    // ========================================================
+
+                                    // 1. 向上递归：查找并提取旧实例中被宿主绑定的点击事件 (View.OnClickListener)
+                                    Object origClickValue = null;
+                                    Class<?> clz = configObj.getClass();
+                                    while (clz != null && clz != Object.class) {
+                                        for (java.lang.reflect.Field f : clz.getDeclaredFields()) {
+                                            if (android.view.View.OnClickListener.class.isAssignableFrom(f.getType())) {
+                                                f.setAccessible(true);
+                                                origClickValue = f.get(configObj);
+                                                break;
+                                            }
+                                        }
+                                        if (origClickValue != null) break;
+                                        clz = clz.getSuperclass();
+                                    }
+
+                                    if (origClickValue != null) {
+                                        // 优先通过调用公共的 x() 方法绑定，防止反射写入 final 限制
+                                        Method setClickMethodEx = null;
+                                        for (Method m : myX.getClass().getMethods()) {
+                                            if (m.getName().equals("x") && m.getParameterTypes().length == 1 && android.view.View.OnClickListener.class.isAssignableFrom(m.getParameterTypes()[0])) {
+                                                setClickMethodEx = m;
+                                                break;
+                                            }
+                                        }
+                                        if (setClickMethodEx != null) {
+                                            setClickMethodEx.invoke(myX, origClickValue);
+                                            Logger.d("QSettingsInjector", "  ├─ 通过调用 x() 方法成功移植点击事件");
+                                        } else {
+                                            Logger.d("QSettingsInjector", "  ⚠️ 未能找到 x() 绑定方法，降级尝试反射写入...");
+                                            Class<?> writeClz = myX.getClass();
                                             java.lang.reflect.Field clickField = null;
-                                            for (java.lang.reflect.Field f : writeClz.getDeclaredFields()) {
-                                                if (android.view.View.OnClickListener.class.isAssignableFrom(f.getType())) {
-                                                    clickField = f;
-                                                    break;
+                                            while (writeClz != null && writeClz != Object.class) {
+                                                for (java.lang.reflect.Field f : writeClz.getDeclaredFields()) {
+                                                    if (android.view.View.OnClickListener.class.isAssignableFrom(f.getType())) {
+                                                        clickField = f;
+                                                        break;
+                                                    }
                                                 }
+                                                if (clickField != null) break;
+                                                writeClz = writeClz.getSuperclass();
                                             }
                                             if (clickField != null) {
                                                 clickField.setAccessible(true);
                                                 clickField.set(myX, origClickValue);
-                                                break;
-                                            }
-                                            writeClz = writeClz.getSuperclass();
-                                        }
-                                    }
-                                }
-
-                                // F. 同步复制原有列表项曝光埋点事件
-                                Class<?> gInterfaceClass = Initiator.load("com.tencent.mobileqq.widget.listitem.g");
-                                Object origExposeValue = null;
-                                if (gInterfaceClass != null) {
-                                    Class<?> exposeClz = configObj.getClass();
-                                    while (exposeClz != null && exposeClz != Object.class) {
-                                        for (java.lang.reflect.Field f : exposeClz.getDeclaredFields()) {
-                                            if (gInterfaceClass.isAssignableFrom(f.getType())) {
-                                                f.setAccessible(true);
-                                                origExposeValue = f.get(configObj);
-                                                break;
+                                                Logger.d("QSettingsInjector", "  ├─ 通过反射字段强写成功移植点击事件");
                                             }
                                         }
-                                        if (origExposeValue != null) break;
-                                        exposeClz = exposeClz.getSuperclass();
+                                    } else {
+                                        Logger.d("QSettingsInjector", "  ⚠️ 未能在原始 configObj 中捕捉到已绑定的点击事件");
                                     }
-                                }
 
-                                if (origExposeValue != null && gInterfaceClass != null) {
-                                    Method setExposeMethod = null;
-                                    for (Method m : myX.getClass().getMethods()) {
-                                        if (m.getName().equals("w") && m.getParameterTypes().length == 1 &&
-                                                gInterfaceClass.isAssignableFrom(m.getParameterTypes()[0])) {
-                                            setExposeMethod = m;
-                                            break;
+                                    // 2. 向上递归：同步复制原先的曝光埋点事件 (com.tencent.mobileqq.widget.listitem.g)
+                                    Class<?> gInterfaceClass = Initiator.load("com.tencent.mobileqq.widget.listitem.g");
+                                    Object origExposeValue = null;
+                                    if (gInterfaceClass != null) {
+                                        Class<?> exposeClz = configObj.getClass();
+                                        while (exposeClz != null && exposeClz != Object.class) {
+                                            for (java.lang.reflect.Field f : exposeClz.getDeclaredFields()) {
+                                                if (gInterfaceClass.isAssignableFrom(f.getType())) {
+                                                    f.setAccessible(true);
+                                                    origExposeValue = f.get(configObj);
+                                                    break;
+                                                }
+                                            }
+                                            if (origExposeValue != null) break;
+                                            exposeClz = exposeClz.getSuperclass();
                                         }
                                     }
-                                    if (setExposeMethod != null) {
-                                        setExposeMethod.invoke(myX, origExposeValue);
-                                    }
-                                }
 
-                                hookParam.setResult(myX); // 完成代理克隆重构
-                            } catch (Exception e) {
-                                Logger.e("QSettingsInjector", "动态重构列表项 Config 实例失败: " + e.getMessage());
+                                    if (origExposeValue != null && gInterfaceClass != null) {
+                                        Method setExposeMethod = null;
+                                        for (Method m : myX.getClass().getMethods()) {
+                                            if (m.getName().equals("w") && m.getParameterTypes().length == 1 && gInterfaceClass.isAssignableFrom(m.getParameterTypes()[0])) {
+                                                setExposeMethod = m;
+                                                break;
+                                            }
+                                        }
+                                        if (setExposeMethod != null) {
+                                            setExposeMethod.invoke(myX, origExposeValue);
+                                            Logger.d("QSettingsInjector", "  ├─ 通过调用 w() 方法成功移植曝光事件");
+                                        }
+                                    }
+                                    // ========================================================
+
+                                    param.setResult(myX);
+
+                                    Logger.d("QSettingsInjector", "  ├─ 右侧文字设为: " + resolvedRightText);
+                                    Logger.d("QSettingsInjector", "  ├─ 右侧箭头设为: " + AppConfig.qqSettingShowArrow);
+                                    Logger.d("QSettingsInjector", "  └─ 右侧红点设为: " + AppConfig.qqSettingShowRedDot);
+                                } catch (Exception e) {
+                                    Logger.e("QSettingsInjector", "❌ 动态重构 x 实例发生异常: " + e.getMessage());
+                                }
                             }
-                        }
-                    });
+                        });
+                        Logger.d("QSettingsInjector", "✅ 成功挂载 Config 生成器拦截网！等待 UI 渲染自动注入属性。");
+                    } else {
+                        Logger.e("QSettingsInjector", "❌ 递归检索失败：未能在 zzzEntry 的类继承树中找到匹配的 Config 产生器");
+                    }
+                } catch (Exception e) {
+                    Logger.e("QSettingsInjector", "❌ 注册拦截器发生异常: " + e.getMessage());
                 }
-            } catch (Exception e) {
-                Logger.e("QSettingsInjector", "拦截配置生成失败: " + e.getMessage());
-            }
+                // ========================================================
 
-            // ========================================================
-            // 🚀 组装设置列表项渲染器，支持 [独立卡片分组] 与 [已有卡片融合] 样式自适应
-            // ========================================================
-            int entryStyle = getSettingEntryStyle();
-            if (entryStyle == 0) {
-                return; // 用户开启隐藏
-            }
+                int style = AppConfig.qqSettingEntryStyle;
+                if (style == 0) return;
 
-            try {
-                if (entryStyle == 1) {
-                    // 1. 独立卡片分组样式
-                    Class<?> kItemProcessorGroup = result.get(0).getClass();
+                if (style == 1) {
+                    Class<?> groupClass = resultList.get(0).getClass();
                     Constructor<?> ctor = null;
 
-                    try {
-                        ctor = kItemProcessorGroup.getDeclaredConstructor(List.class, CharSequence.class, CharSequence.class);
-                    } catch (NoSuchMethodException e) {
+                    for (Constructor<?> constructor : groupClass.getConstructors()) {
                         try {
-                            ctor = kItemProcessorGroup.getDeclaredConstructor(List.class, CharSequence.class, CharSequence.class,
-                                    int.class, Initiator.load("kotlin.jvm.internal.DefaultConstructorMarker"));
-                        } catch (NoSuchMethodException ex) {
-                            try {
-                                ctor = kItemProcessorGroup.getDeclaredConstructor(List.class, CharSequence.class, CharSequence.class,
-                                        int.class);
-                            } catch (NoSuchMethodException ex2) {
-                                for (Constructor<?> cons : kItemProcessorGroup.getDeclaredConstructors()) {
-                                    Class<?>[] pt = cons.getParameterTypes();
-                                    if (pt.length >= 3 && List.class.isAssignableFrom(pt[0])) {
-                                        ctor = cons;
-                                        break;
-                                    }
-                                }
+                            Class<?>[] params = constructor.getParameterTypes();
+                            if (params.length == 3 && params[0] == List.class) {
+                                ctor = constructor;
+                                break;
+                            } else if (params.length == 5 && params[0] == List.class && params[3] == int.class) {
+                                ctor = constructor;
+                                break;
                             }
+                        } catch (Exception ignored) {
                         }
                     }
 
-                    if (ctor == null) {
-                        Logger.e("QSettingsInjector", "未找到对应的卡片包装组构造器");
-                        return;
+                    if (ctor != null) {
+                        ArrayList<Object> list = new ArrayList<>(1);
+                        list.add(finalZzzEntry);
+                        Object newGroup = null;
+                        int paramCount = ctor.getParameterTypes().length;
+                        if (paramCount == 5) {
+                            newGroup = ctor.newInstance(list, "", "", 6, null);
+                        } else {
+                            newGroup = ctor.newInstance(list, "", "");
+                        }
+
+                        if (newGroup != null) {
+                            int insertIndex = (resultList.size() >= 1) ? 1 : 0;
+                            resultList.add(insertIndex, newGroup);
+                            Logger.d("QSettingsInjector", "✅ ONO 模块设置成功以 [独立分组卡片] 样式插入！");
+                        }
                     }
-
-                    ArrayList<Object> list = new ArrayList<>(1);
-                    list.add(entryItem);
-                    Object group;
-
-                    int paramCount = ctor.getParameterTypes().length;
-                    if (paramCount == 5) {
-                        group = ctor.newInstance(list, "", "", 6, null);
-                    } else if (paramCount == 4) {
-                        group = ctor.newInstance(list, "", "", 6);
-                    } else {
-                        group = ctor.newInstance(list, "", "");
-                    }
-
-                    String className = param.thisObject.getClass().getName();
-                    boolean isNew = className.contains("NewSettingConfigProvider") ||
-                            className.contains(".b") ||
-                            className.contains(".c");
-                    int indexToInsert = isNew ? 2 : 1;
-
-                    if (indexToInsert > result.size()) {
-                        indexToInsert = result.size();
-                    }
-
-                    result.add(indexToInsert, group);
-                    Logger.d("QSettingsInjector", "成功以独立卡片分组样式注入 ONO 菜单项，位置: " + indexToInsert);
-
                 } else {
-                    // 2. 融合模式 (混合拼接入内置分组样式)
-                    int targetGroupIdx = (entryStyle == 2) ? 2 : getSettingGroupIndex();
-                    int targetMinSize = (entryStyle == 2) ? 2 : getSettingItemSize();
-                    int targetItemIdx = (entryStyle == 2) ? 2 : getSettingItemIndex();
+                    int targetGroupIdx = (style == 2) ? 2 : AppConfig.qqSettingGroupIndex;
+                    int targetMinSize = (style == 2) ? 2 : AppConfig.qqSettingItemSize;
+                    int targetItemIdx = (style == 2) ? 2 : AppConfig.qqSettingItemIndex;
 
-                    if (targetGroupIdx >= 0 && targetGroupIdx < result.size()) {
-                        Object targetGroup = result.get(targetGroupIdx);
+                    if (targetGroupIdx >= 0 && targetGroupIdx < resultList.size()) {
+                        Object targetGroup = resultList[targetGroupIdx];
+
                         Method getGroupItemsMethod = null;
                         for (Method m : targetGroup.getClass().getDeclaredMethods()) {
                             if (m.getParameterTypes().length == 0 && List.class.isAssignableFrom(m.getReturnType())) {
@@ -654,32 +586,51 @@ public class QSettingsInjector extends ApiHookItem {
                         if (getGroupItemsMethod != null) {
                             getGroupItemsMethod.setAccessible(true);
                             List<Object> itemsList = (List<Object>) getGroupItemsMethod.invoke(targetGroup);
+
                             if (itemsList != null) {
                                 if (itemsList.size() >= targetMinSize) {
                                     int safeIdx = Math.max(0, Math.min(targetItemIdx, itemsList.size()));
-                                    itemsList.add(safeIdx, entryItem);
+                                    itemsList.add(safeIdx, finalZzzEntry);
                                 } else {
-                                    itemsList.add(entryItem);
+                                    itemsList.add(finalZzzEntry);
                                 }
-                                Logger.d("QSettingsInjector", "成功将 ONO 以融合方式拼接入分组: " + targetGroupIdx);
+                                Logger.d("QSettingsInjector", "✅ 成功以 [融合] 样式拼接入第 " + targetGroupIdx + " 分组！");
                             }
-                        } else {
-                            Logger.e("QSettingsInjector", "未找到提取目标分组内 Item 列表的方法");
                         }
-                    } else {
-                        Logger.e("QSettingsInjector", "目标融合卡片分组索引溢出");
                     }
                 }
-            } catch (Exception e) {
-                Logger.e("QSettingsInjector", "组装列表样式异常: " + e.getMessage());
+            } catch (Throwable e) {
+                Logger.e("QSettingsInjector", "❌ applyHooks 发生未捕获异常: " + e.getMessage());
             }
         });
     }
 
-    private void onSettingEntryClick(@NonNull Context context) {
-        Intent intent = new Intent(context, OUOSettingActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(intent);
+    private void hookImageViewSetImageResource() {
+        try {
+            XposedHelpers.findAndHookMethod(ImageView.class, "setImageResource", int.class, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                    int resId = (int) param.args[0];
+                    if (resId == FAKE_ZZZ_ICON_ID) {
+                        ImageView view = (ImageView) param.thisObject;
+                        Context context = view.getContext();
+                        Drawable drawable = loadCustomIcon(context);
+                        if (drawable != null) {
+                            view.setImageDrawable(drawable);
+                        } else {
+                            try {
+                                view.setImageDrawable(context.getPackageManager().getApplicationIcon("moe.ono"));
+                            } catch (Exception e) {
+                                Logger.e("QSettingsInjector", "降级提取 ONO 图标失败: " + e.getMessage());
+                            }
+                        }
+                        param.setResult(null);
+                    }
+                }
+            });
+        } catch (Throwable e) {
+            Logger.e("QSettingsInjector", "Hook ImageView.setImageResource 异常: " + e.getMessage());
+        }
     }
 
     @Override
@@ -688,12 +639,10 @@ public class QSettingsInjector extends ApiHookItem {
             return;
         }
         try {
-            // 注入全局 ImageView 虚拟资源解析路由
             hookImageViewSetImageResource();
-
             injectSettingEntryForMainSettingConfigProvider();
             CacheConfig.setIsSetEntry(true);
-            Logger.d("QSettingsInjector", "QQ 设置入口布局重构方案初始化成功");
+            Logger.d("QSettingsInjector", "QQ 设置入口注入成功");
         } catch (ReflectiveOperationException e) {
             Logger.e("QSettingsInjector", "设置入口注入失败: " + e.getMessage());
         }
