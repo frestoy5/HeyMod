@@ -84,27 +84,7 @@ jobs:
         with:
           name: ono-release-apk
           path: app/build/outputs/apk/release/**/*.apk
-          if-no-files-found: error
-
-  upload-telegram:
-    name: Upload to Telegram (仅 main push)
-    needs: build
-    runs-on: ubuntu-latest
-    if: ${{ success() && github.ref == 'refs/heads/main' && github.event_name == 'push' }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Download APK artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ono-release-apk
-          path: artifacts
-
-      - name: Find APK file
-        id: find_apk
+          if-no-files-found: error        id: find_apk
         shell: bash
         run: |
           shopt -s nullglob
