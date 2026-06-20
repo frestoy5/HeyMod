@@ -100,3 +100,5 @@ MANIFEST
 *.log
 *.tmp
 *.bak
+
+/app/release/output-metadata.json
