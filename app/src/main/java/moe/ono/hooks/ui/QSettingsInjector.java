@@ -23,7 +23,6 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import moe.ono.R;
 import moe.ono.activity.OUOSettingActivity;
-import moe.ono.config.AppConfig;
 import moe.ono.config.CacheConfig;
 import moe.ono.hooks.XHook;
 import moe.ono.hooks._base.ApiHookItem;
@@ -38,6 +37,26 @@ public class QSettingsInjector extends ApiHookItem {
 
     // 安全防御虚拟 ID
     private static final int FAKE_ZZZ_ICON_ID = 1008611;
+
+    // ========================================================
+    // ⚙️ ONO 自适应配置面板 (对应 Zzz 的 AppConfig)
+    // 为了防止跨项目编译缺失，我们将其作为内部类声明在此处。
+    // 您可以直接在这里修改默认值，或者在此处将字段读取重定向到 ONO 现有的 SP 存取器中。
+    // ========================================================
+    private static class AppConfig {
+        public static int qqSettingIconStyle = 0;      // 0: 默认(appIconStyle) 1: 默认 2: 甘城猫猫(爱心) 3: 猫娘杂鱼 4: 本地自定义路径
+        public static String qqSettingIconPath = "";   // 自定义图片本地绝对路径
+        public static int appIconStyle = 0;            // 内置图标样式默认值
+        public static String qqSettingName = "ONO";    // 菜单项显示的名字
+        public static boolean qqSettingShowVersion = true; // 是否在右侧显示版本号
+        public static String qqSettingRightText = "";  // 右侧副标题自定义文本
+        public static boolean qqSettingShowArrow = true;   // 是否显示右侧箭头
+        public static boolean qqSettingShowRedDot = false; // 是否显示红点
+        public static int qqSettingEntryStyle = 1;     // 0: 隐藏 1: 独立分组卡片样式 2: 融合已有卡片样式
+        public static int qqSettingGroupIndex = 2;     // 融合模式下的目标分组索引
+        public static int qqSettingItemSize = 2;       // 融合模式下允许融合的目标分组最小 Item 数量
+        public static int qqSettingItemIndex = 2;      // 融合模式下的目标插入 Item 索引位置
+    }
 
     /**
      * 👑 [重构加载层]：根据设置的自定义规则，自适应返回要显示的菜单项 Icon
@@ -362,7 +381,7 @@ public class QSettingsInjector extends ApiHookItem {
                             }
                         }
                         if (getConfigMethod != null) break;
-                        clazz = clazz.getSuperclass(); // 👈 黄金对齐点：已修正为标准的 getSuperclass()
+                        clazz = clazz.getSuperclass(); // 👈 已修正为 getSuperclass()
                     }
 
                     if (getConfigMethod != null && configBaseClass != null && rightTextClass != null) {
