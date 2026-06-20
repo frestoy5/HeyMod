@@ -1,0 +1,37 @@
+{
+  "version": 3,
+  "artifactType": {
+    "type": "APK",
+    "kind": "Directory"
+  },
+  "applicationId": "moe.ono",
+  "variantName": "release",
+  "elements": [
+    {
+      "type": "SINGLE",
+      "filters": [],
+      "attributes": [],
+      "versionCode": 26062012,
+      "versionName": "5bb97d1.06201209",
+      "outputFile": "ONO-RELEASE-5bb97d1.06201209.apk"
+    }
+  ],
+  "elementType": "File",
+  "baselineProfiles": [
+    {
+      "minApi": 28,
+      "maxApi": 30,
+      "baselineProfiles": [
+        "baselineProfiles/1/ONO-RELEASE-5bb97d1.06201209.dm"
+      ]
+    },
+    {
+      "minApi": 31,
+      "maxApi": 2147483647,
+      "baselineProfiles": [
+        "baselineProfiles/0/ONO-RELEASE-5bb97d1.06201209.dm"
+      ]
+    }
+  ],
+  "minSdkVersionForDexing": 29
+}

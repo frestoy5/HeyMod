@@ -223,7 +223,7 @@ open class OUOSettingActivity : BaseActivity() {
                     jump(requireContext(), "https://github.com/cwuom/ono")
                     return super.onPreferenceTreeClick(preference)
                 }
-                "build_time", "build_uuid", "version","prek_enable_log", "hook_priority" -> {
+                "build_time", "build_uuid", "version","prek_enable_log", "hook_priority","heymod" -> {
                     return super.onPreferenceTreeClick(preference)
                 }
             }

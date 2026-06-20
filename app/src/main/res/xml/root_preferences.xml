@@ -75,6 +75,10 @@
         android:key="about_category"
         android:title="关于">
         <Preference
+            android:title="Heymod"
+            app:key="heymod"
+            app:summary="Heymod" />
+        <Preference
             android:title="版本"
             app:key="version"
             app:summary="N/A" />
