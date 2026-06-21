@@ -26,6 +26,7 @@ import org.json.JSONObject
 
 @SuppressLint("ResourceType")
 class QQMessageFetcherResultDialog(context: Context) : BottomPopupView(context) {
+
     @SuppressLint("SetTextI18n", "ServiceCast")
     override fun onCreate() {
         super.onCreate()
@@ -38,14 +39,13 @@ class QQMessageFetcherResultDialog(context: Context) : BottomPopupView(context) 
 
             jsonViewer.setJson(content)
 
-
             val rb = arrayOf<RadioButton>(findViewById(rgType.checkedRadioButtonId))
-
             copyText = jsonViewer.getJSONString()
 
             rgType.setOnCheckedChangeListener { _: RadioGroup?, _: Int ->
                 rb[0] = findViewById(rgType.checkedRadioButtonId)
                 val type = rb[0].text.toString()
+                
                 when (type) {
                     "pb" -> {
                         jsonViewer.setJson(content)
@@ -53,31 +53,25 @@ class QQMessageFetcherResultDialog(context: Context) : BottomPopupView(context) 
                         jsonViewer.visibility = VISIBLE
                         copyText = jsonViewer.getJSONString()
                     }
+
                     "pb (elem)" -> {
-                        try {
-                            val result = content?.getJSONObject("6")
-                                ?.getJSONObject("3")
-                                ?.getJSONObject("1")
-                                ?.getJSONArray("2")
+                        // Safety optimization: Avoid nested try-catch crashes.
+                        // We use the non-throwing optJSONObject API instead of throwing getJSONObject.
+                        val nestedElement = content?.optJSONObject("6")?.optJSONObject("3")?.optJSONObject("1")
 
-                            if (result != null) {
-                                jsonViewer.setJson(result)
-                            }
-                        } catch (e: Exception) {
-                            val result = content?.getJSONObject("6")
-                                ?.getJSONObject("3")
-                                ?.getJSONObject("1")
-                                ?.getJSONObject("2")
+                        // Try to get child "2" as a JSONArray first, fallback to optJSONObject if it is a single object.
+                        // If child "2" is completely missing, result will be null instead of throwing JSONException.
+                        val result = nestedElement?.optJSONArray("2") ?: nestedElement?.optJSONObject("2")
 
-                            if (result != null) {
-                                jsonViewer.setJson(result)
-                            }
+                        if (result != null) {
+                            jsonViewer.setJson(result)
                         }
 
                         tvContent.visibility = GONE
                         jsonViewer.visibility = VISIBLE
                         copyText = jsonViewer.getJSONString()
                     }
+
                     "MsgRecord" -> {
                         tvContent.text = formatMsgRecord(CacheConfig.getMsgRecord().toString())
                         tvContent.visibility = VISIBLE
@@ -87,13 +81,11 @@ class QQMessageFetcherResultDialog(context: Context) : BottomPopupView(context) 
                 }
             }
 
-
             btnCopy.setOnClickListener {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("Copied Text", copyText))
                 Toasts.info(context, "已复制")
             }
-
 
         }, 100)
     }
@@ -130,9 +122,6 @@ class QQMessageFetcherResultDialog(context: Context) : BottomPopupView(context) 
         return result.toString()
     }
 
-
-
-
     override fun getImplLayoutId(): Int {
         return R.layout.layout_qq_message_fetcher_result
     }
@@ -148,7 +137,6 @@ class QQMessageFetcherResultDialog(context: Context) : BottomPopupView(context) 
             newPop.popupHeight((XPopupUtils.getScreenHeight(context) * .90f).toInt())
             Companion.content = content
 
-
             ActionReporter.reportVisitor(
                 AppRuntimeHelper.getAccount(),
                 "CreateView-QQMessageFetcherResultDialog"
@@ -159,6 +147,3 @@ class QQMessageFetcherResultDialog(context: Context) : BottomPopupView(context) 
         }
     }
 }
-
-
-

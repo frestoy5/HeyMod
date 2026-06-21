@@ -30,17 +30,7 @@ local.properties
 # IDE 与 编辑器配置 (IDE & Editors)
 # ==========================================
 # Android Studio / IntelliJ IDEA
-.idea/workspace.xml
-.idea/tasks.xml
-.idea/gradle.xml
-.idea/assetWizardSettings.xml
-.idea/dictionaries
-.idea/libraries
-.idea/caches
-.idea/compiler.xml
-.idea/misc.xml
-.idea/modules.xml
-.idea/navigation/
+.idea/
 *.iml
 *.ipr
 *.iws
@@ -63,6 +53,9 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+
+scan_files.py
+
 
 # 虚拟环境 (Virtual Environments)
 venv/
@@ -90,6 +83,10 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
+app/debug/
+app/release/
+build/
+*.apk
 
 # Jupyter Notebook 缓存
 .ipynb_checkpoints
@@ -100,5 +97,6 @@ MANIFEST
 *.log
 *.tmp
 *.bak
+merged_output.txt
 
 /app/release/output-metadata.json
