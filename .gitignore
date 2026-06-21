@@ -90,6 +90,10 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
+app/debug/
+app/release/
+build/
+*.apk
 
 # Jupyter Notebook 缓存
 .ipynb_checkpoints
