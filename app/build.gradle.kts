@@ -37,7 +37,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "moe.hey"
+        applicationId = "heymod.aryun.top"
         buildConfigField("String", "BUILD_UUID", "\"${buildUUID}\"")
         buildConfigField("String", "TAG", "\"[ono]\"")
         buildConfigField("long", "BUILD_TIMESTAMP", "${System.currentTimeMillis()}L")
