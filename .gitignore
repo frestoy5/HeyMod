@@ -54,6 +54,9 @@ __pycache__/
 *.pyo
 *.pyd
 
+scan_files.py
+
+
 # 虚拟环境 (Virtual Environments)
 venv/
 .venv/
@@ -94,5 +97,6 @@ build/
 *.log
 *.tmp
 *.bak
+merged_output.txt
 
 /app/release/output-metadata.json

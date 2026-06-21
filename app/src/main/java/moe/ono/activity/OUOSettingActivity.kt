@@ -46,6 +46,7 @@ import moe.ono.hooks.base.util.Toasts
 import moe.ono.hooks.item.chat.StickerPanelEntry
 import moe.ono.hooks.item.sigma.QQMessageTracker
 import moe.ono.hooks.item.sigma.QQSurnamePredictor
+import moe.ono.hooks.item.profile.SignatureModifier
 import moe.ono.hostInfo
 import moe.ono.isInHostProcess
 import moe.ono.ui.ThemeAttrUtils
@@ -448,6 +449,9 @@ open class OUOSettingActivity : BaseActivity() {
                     }
                     getItem(BottomShortcutMenu::class.java).path -> {
                         BottomShortcutMenu.showCFGDialog(requireContext())
+                    }
+                    getItem(SignatureModifier::class.java).path -> {
+                        showCFGDialogSignatureModifier(item, requireContext())
                     }
                     else -> {
                         item.onClick(requireContext())

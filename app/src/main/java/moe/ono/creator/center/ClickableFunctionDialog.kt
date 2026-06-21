@@ -728,5 +728,185 @@ object ClickableFunctionDialog {
 
         builder.show()
     }
+    
+    fun showCFGDialogSignatureModifier(item: moe.ono.hooks._base.BaseClickableFunctionHookItem, context: Context?) {
+        if (context == null) return
+        val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+        builder.setTitle("个性签名高级修改")
+
+        val layout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(50, 20, 50, 50)
+        }
+        val scrollView = android.widget.ScrollView(context).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // --- 1. 真实正文 ---
+        val cbPlainText = com.google.android.material.checkbox.MaterialCheckBox(context).apply {
+            text = "启用真实正文修改"
+            isChecked = ONOConf.getBoolean("global", "sig_mod_plain_text_enable", false)
+        }
+        val etPlainText = android.widget.EditText(context).apply {
+            hint = "输入真实正文内容"
+            setText(ONOConf.getString("global", "sig_mod_plain_text_val", "猫猫什么都不知道喵！猫猫只是一直可爱的小猫猫喵..."))
+            isEnabled = cbPlainText.isChecked
+        }
+        cbPlainText.setOnCheckedChangeListener { _, isChecked -> etPlainText.isEnabled = isChecked }
+        layout.addView(cbPlainText)
+        layout.addView(etPlainText)
+
+        // --- 2. 地理位置文本 ---
+        val cbLocationText = com.google.android.material.checkbox.MaterialCheckBox(context).apply {
+            text = "启用位置文本修改 (可填超长文本)"
+            isChecked = ONOConf.getBoolean("global", "sig_mod_location_text_enable", false)
+        }
+        val etLocationText = android.widget.EditText(context).apply {
+            hint = "输入地理位置文本"
+            setText(ONOConf.getString("global", "sig_mod_location_text_val", "喜欢香香软软被碰一下就会叫的小猫娘"))
+            isEnabled = cbLocationText.isChecked
+        }
+        cbLocationText.setOnCheckedChangeListener { _, isChecked -> etLocationText.isEnabled = isChecked }
+        layout.addView(cbLocationText)
+        layout.addView(etLocationText)
+
+        // --- 3. 虚拟 GPS ---
+        val cbGps = com.google.android.material.checkbox.MaterialCheckBox(context).apply {
+            text = "启用 GPS 坐标伪造"
+            isChecked = ONOConf.getBoolean("global", "sig_mod_gps_enable", false)
+        }
+        val etGpsLat = android.widget.EditText(context).apply {
+            hint = "纬度 (实际度数 * 1E6，例如 39908722)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setText(ONOConf.getInt("global", "sig_mod_gps_lat", 39908722).toString())
+            isEnabled = cbGps.isChecked
+        }
+        val etGpsLon = android.widget.EditText(context).apply {
+            hint = "经度 (实际度数 * 1E6，例如 116397499)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setText(ONOConf.getInt("global", "sig_mod_gps_lon", 116397499).toString())
+            isEnabled = cbGps.isChecked
+        }
+        cbGps.setOnCheckedChangeListener { _, isChecked ->
+            etGpsLat.isEnabled = isChecked
+            etGpsLon.isEnabled = isChecked
+        }
+        layout.addView(cbGps)
+        layout.addView(etGpsLat)
+        layout.addView(etGpsLon)
+
+        // --- 4. 话题标签 ---
+        val cbTopic = com.google.android.material.checkbox.MaterialCheckBox(context).apply {
+            text = "启用话题标签修改"
+            isChecked = ONOConf.getBoolean("global", "sig_mod_topic_enable", false)
+        }
+        val etTopicId = android.widget.EditText(context).apply {
+            hint = "话题模板 ID"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(ONOConf.getInt("global", "sig_mod_topic_id", 11412).toString())
+            isEnabled = cbTopic.isChecked
+        }
+        val etTopicName = android.widget.EditText(context).apply {
+            hint = "话题名称"
+            setText(ONOConf.getString("global", "sig_mod_topic_name", "𝑇𝑜 𝑏𝑒, 𝑜𝑟 𝑛𝑜𝑡 𝑡𝑜 𝑏𝑒 "))
+            isEnabled = cbTopic.isChecked
+        }
+        cbTopic.setOnCheckedChangeListener { _, isChecked ->
+            etTopicId.isEnabled = isChecked
+            etTopicName.isEnabled = isChecked
+        }
+        layout.addView(cbTopic)
+        layout.addView(etTopicId)
+        layout.addView(etTopicName)
+
+        // --- 5. 字体与特效背景 ---
+        val cbFontTpl = com.google.android.material.checkbox.MaterialCheckBox(context).apply {
+            text = "启用字体和背景模板修改"
+            isChecked = ONOConf.getBoolean("global", "sig_mod_font_tpl_enable", false)
+        }
+        val etFontId = android.widget.EditText(context).apply {
+            hint = "字体 ID (默认 0)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(ONOConf.getInt("global", "sig_mod_font_id", 0).toString())
+            isEnabled = cbFontTpl.isChecked
+        }
+        val etTplId = android.widget.EditText(context).apply {
+            hint = "特效模板 ID (默认 1)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(ONOConf.getInt("global", "sig_mod_tpl_id", 1).toString())
+            isEnabled = cbFontTpl.isChecked
+        }
+        cbFontTpl.setOnCheckedChangeListener { _, isChecked ->
+            etFontId.isEnabled = isChecked
+            etTplId.isEnabled = isChecked
+        }
+        layout.addView(cbFontTpl)
+        layout.addView(etFontId)
+        layout.addView(etTplId)
+
+        // --- 6. 动作前缀 ---
+        val cbAction = com.google.android.material.checkbox.MaterialCheckBox(context).apply {
+            text = "启用动作前缀修改"
+            isChecked = ONOConf.getBoolean("global", "sig_mod_action_enable", false)
+        }
+        val etActionId = android.widget.EditText(context).apply {
+            hint = "动作 ID (默认 0)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(ONOConf.getInt("global", "sig_mod_action_id", 0).toString())
+            isEnabled = cbAction.isChecked
+        }
+        val etActionText = android.widget.EditText(context).apply {
+            hint = "动作前缀文本内容"
+            setText(ONOConf.getString("global", "sig_mod_action_text", "正在被撅的路上"))
+            isEnabled = cbAction.isChecked
+        }
+        cbAction.setOnCheckedChangeListener { _, isChecked ->
+            etActionId.isEnabled = isChecked
+            etActionText.isEnabled = isChecked
+        }
+        layout.addView(cbAction)
+        layout.addView(etActionId)
+        layout.addView(etActionText)
+
+        scrollView.addView(layout)
+        builder.setView(scrollView)
+
+        builder.setNegativeButton("取消") { dialog, _ -> dialog.cancel() }
+        builder.setPositiveButton("确认为单次修改") { dialog, _ ->
+            // 写入所有配置数据
+            ONOConf.setBoolean("global", "sig_mod_plain_text_enable", cbPlainText.isChecked)
+            ONOConf.setString("global", "sig_mod_plain_text_val", etPlainText.text.toString())
+
+            ONOConf.setBoolean("global", "sig_mod_location_text_enable", cbLocationText.isChecked)
+            ONOConf.setString("global", "sig_mod_location_text_val", etLocationText.text.toString())
+
+            ONOConf.setBoolean("global", "sig_mod_gps_enable", cbGps.isChecked)
+            ONOConf.setInt("global", "sig_mod_gps_lat", etGpsLat.text.toString().toIntOrNull() ?: 39908722)
+            ONOConf.setInt("global", "sig_mod_gps_lon", etGpsLon.text.toString().toIntOrNull() ?: 116397499)
+
+            ONOConf.setBoolean("global", "sig_mod_topic_enable", cbTopic.isChecked)
+            ONOConf.setInt("global", "sig_mod_topic_id", etTopicId.text.toString().toIntOrNull() ?: 11412)
+            ONOConf.setString("global", "sig_mod_topic_name", etTopicName.text.toString())
+
+            ONOConf.setBoolean("global", "sig_mod_font_tpl_enable", cbFontTpl.isChecked)
+            ONOConf.setInt("global", "sig_mod_font_id", etFontId.text.toString().toIntOrNull() ?: 0)
+            ONOConf.setInt("global", "sig_mod_tpl_id", etTplId.text.toString().toIntOrNull() ?: 1)
+
+            ONOConf.setBoolean("global", "sig_mod_action_enable", cbAction.isChecked)
+            ONOConf.setInt("global", "sig_mod_action_id", etActionId.text.toString().toIntOrNull() ?: 0)
+            ONOConf.setString("global", "sig_mod_action_text", etActionText.text.toString())
+
+            // 触发一次性更新就绪标志
+            ONOConf.setBoolean("global", "sig_mod_pending_apply", true)
+
+            Toasts.success(context, "配置准备完毕！请去QQ随意修改一次签名保存即可应用！")
+            dialog.dismiss()
+        }
+
+        builder.show()
+    }
 
 }
