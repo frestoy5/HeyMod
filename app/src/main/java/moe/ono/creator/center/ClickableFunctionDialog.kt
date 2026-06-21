@@ -875,7 +875,7 @@ object ClickableFunctionDialog {
         builder.setView(scrollView)
 
         builder.setNegativeButton("取消") { dialog, _ -> dialog.cancel() }
-        builder.setPositiveButton("确认为单次修改") { dialog, _ ->
+        builder.setPositiveButton("确认修改") { dialog, _ ->
             // 写入所有配置数据
             ONOConf.setBoolean("global", "sig_mod_plain_text_enable", cbPlainText.isChecked)
             ONOConf.setString("global", "sig_mod_plain_text_val", etPlainText.text.toString())
@@ -902,7 +902,7 @@ object ClickableFunctionDialog {
             // 触发一次性更新就绪标志
             ONOConf.setBoolean("global", "sig_mod_pending_apply", true)
 
-            Toasts.success(context, "配置准备完毕！请去QQ随意修改一次签名保存即可应用！")
+            Toasts.success(context, "配置准备完毕 随意修改一次签名即可应用")
             dialog.dismiss()
         }
 

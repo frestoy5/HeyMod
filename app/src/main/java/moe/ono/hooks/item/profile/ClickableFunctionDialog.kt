@@ -12,7 +12,7 @@ import java.util.ArrayList
 
 @HookItem(
     path = "资料卡/个性签名高级修改",
-    description = "自定义个签的各种高级属性，包括真实正文、超长位置、虚拟GPS、特定话题等。单次触发，修改后自动复位。"
+    description = "自定义个签的各种高级属性，包括正文、位置、虚拟GPS、特定话题等 "
 )
 class SignatureModifier : BaseClickableFunctionHookItem() {
 
@@ -135,7 +135,7 @@ class SignatureModifier : BaseClickableFunctionHookItem() {
 
                         // 消耗单次修改标记，自动复位，防止后续修改受影响
                         ONOConf.setBoolean("global", "sig_mod_pending_apply", false)
-                        Logger.d("SignatureModifier", "高级签名修改应用完成，单次修改标记已复位。")
+                        Logger.d("SignatureModifier", "高级签名修改应用完成")
                     }
                 })
             }
