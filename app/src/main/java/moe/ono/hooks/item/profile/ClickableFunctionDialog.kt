@@ -5,8 +5,8 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import moe.ono.config.ONOConf
 import moe.ono.hooks._base.BaseClickableFunctionHookItem
-import moe.ono.hooks._core.annotation.HookItem
 import moe.ono.hooks.item.profile.SignatureModifier
+import moe.ono.hooks._core.annotation.HookItem
 import moe.ono.util.Logger
 import java.util.ArrayList
 

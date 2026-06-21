@@ -22,6 +22,7 @@ import androidx.preference.PreferenceFragmentCompat
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import moe.ono.creator.center.ClickableFunctionDialog.showCFGDialogSignatureModifier
 import moe.ono.BuildConfig
 import moe.ono.R
 import moe.ono.config.ConfigManager
@@ -479,4 +480,4 @@ open class OUOSettingActivity : BaseActivity() {
             return intent
         }
     }
-}
+}"
