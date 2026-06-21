@@ -480,4 +480,4 @@ open class OUOSettingActivity : BaseActivity() {
             return intent
         }
     }
-}"
+}
