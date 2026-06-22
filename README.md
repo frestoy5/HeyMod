@@ -1,7 +1,7 @@
 <div align="center">
-    <h1> OUO </h1>
+    <h1> HeyMod </h1>
 
-QQ, Now with Zako
+QQ, Now with Zako miao
 </div>
 
 > [!WARNING]  
@@ -10,7 +10,7 @@ QQ, Now with Zako
 -------
 
 # How To Use / 说明
-在`Xposed 框架`中激活本模块后，在 QQ 自带设置中点击 `ONO` 即可进入设置页面
+在`Xposed 框架`中激活本模块后，在 QQ 自带设置中点击 `HeyMod` 即可进入设置页面
 
 - Android >= `10.0`
 - QQ >= `9.0.71` （仅适配 QQNT，短期内不会适配 TIM）
@@ -62,7 +62,7 @@ QQ, Now with Zako
 - 资料卡显示 IP 属地
 - 查看上次崩溃详情
 - 非致命错误的追踪
-
+- +1功能
 
 ### 其它
 - 支持 native hook
