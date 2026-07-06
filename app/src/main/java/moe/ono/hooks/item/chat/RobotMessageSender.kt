@@ -15,6 +15,7 @@ import moe.ono.hooks.base.api.QQSendMsgListener
 import moe.ono.hooks.base.util.Toasts
 import moe.ono.loader.hookapi.IShortcutMenu
 import moe.ono.ui.CommonContextWrapper
+import moe.ono.util.HostInfo
 import moe.ono.util.Logger
 import moe.ono.util.Session
 import moe.ono.util.SyncUtils
@@ -55,7 +56,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem() {
         // 监听并拦截消息发送
         QQSendMsgListener.listeners.add { param, elems ->
             // 如果功能没启用或者没处于机器人模式，不拦截
-            if (!this.configIsEnable() || !isRobotModeEnabled) return@add
+            if (!this.isEnabled || !isRobotModeEnabled) return@add
 
             // 仅对单条纯文本消息进行接管
             if (elems.size == 1 && elems[0].textElement != null) {
@@ -79,7 +80,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem() {
 
         if (sendSecret.isEmpty()) {
             SyncUtils.runOnUiThread {
-                Toasts.error(moe.ono.HostInfo.getApplication(), "请先配置机器人 Send Secret 密钥")
+                Toasts.error(HostInfo.getApplication(), "请先配置机器人 Send Secret 密钥")
             }
             return
         }
@@ -101,7 +102,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem() {
             override fun onFailure(call: Call, e: IOException) {
                 Logger.e("RobotMessageSender", e)
                 SyncUtils.runOnUiThread {
-                    Toasts.error(moe.ono.HostInfo.getApplication(), "机器人代发失败: 网络错误")
+                    Toasts.error(HostInfo.getApplication(), "机器人代发失败: 网络错误")
                 }
             }
 
