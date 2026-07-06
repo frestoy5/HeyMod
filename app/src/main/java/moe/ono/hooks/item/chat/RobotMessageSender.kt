@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.widget.EditText
 import android.widget.LinearLayout
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import moe.ono.config.ConfigManager
 import moe.ono.constants.Constants
@@ -30,7 +31,7 @@ import java.net.URLEncoder
 @SuppressLint("DiscouragedApi")
 @HookItem(
     path = "聊天与消息/机器人代发",
-    description = "在快捷菜单中切换，使用第三方平台接口代发消息\n* 点击此选项配置接口密钥"
+    description = "在快捷菜单中切换，使用第三方平台接口代发消息\n* 点击此选项开启并配置接口密钥"
 )
 class RobotMessageSender : BaseClickableFunctionHookItem() {
     companion object {
@@ -125,6 +126,13 @@ class RobotMessageSender : BaseClickableFunctionHookItem() {
             setPadding(pad, pad, pad, pad)
         }
 
+        // 添加核心的启用开关！
+        val cbEnable = MaterialCheckBox(fixContext).apply {
+            text = "启用此功能 (打勾后快捷菜单才会出现按钮)"
+            isChecked = this@RobotMessageSender.isEnabled
+        }
+        layout.addView(cbEnable)
+
         val etSecret = EditText(fixContext).apply {
             hint = "Send Secret"
             setText(ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_send_secret", ""))
@@ -139,9 +147,19 @@ class RobotMessageSender : BaseClickableFunctionHookItem() {
 
         builder.setView(layout)
         builder.setPositiveButton("保存") { _, _ ->
+            // 1. 保存开关状态并立刻应用
+            val isChecked = cbEnable.isChecked
+            this.isEnabled = isChecked
+            ConfigManager.dPutBoolean(Constants.PrekClickableXXX + this.path, isChecked)
+            if (isChecked) {
+                this.startLoad() // 重新载入，使其注册到快捷菜单
+            }
+
+            // 2. 保存密钥
             ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_send_secret", etSecret.text.toString().trim())
             ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_key", etKey.text.toString().trim())
-            Toasts.success(fixContext, "保存成功")
+            
+            Toasts.success(fixContext, "保存成功，请重启 QQ 生效")
         }
         builder.setNegativeButton("取消", null)
         builder.show()
