@@ -7,6 +7,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import de.robv.android.xposed.XC_MethodHook
+import moe.ono.R
+import moe.ono.bridge.ntapi.MsgServiceHelper
 import moe.ono.config.ConfigManager
 import moe.ono.constants.Constants
 import moe.ono.hooks._base.BaseClickableFunctionHookItem
@@ -14,8 +17,12 @@ import moe.ono.hooks._core.annotation.HookItem
 import moe.ono.hooks._core.factory.HookItemFactory.getItem
 import moe.ono.hooks.base.api.QQSendMsgListener
 import moe.ono.hooks.base.util.Toasts
+import moe.ono.hooks.dispatcher.OnMenuBuilder
 import moe.ono.loader.hookapi.IShortcutMenu
+import moe.ono.reflex.Reflex
 import moe.ono.ui.CommonContextWrapper
+import moe.ono.util.AppRuntimeHelper
+import moe.ono.util.CustomMenu
 import moe.ono.util.HostInfo
 import moe.ono.util.Logger
 import moe.ono.util.Session
@@ -31,12 +38,22 @@ import java.net.URLEncoder
 @SuppressLint("DiscouragedApi")
 @HookItem(
     path = "聊天与消息/机器人代发",
-    description = "在快捷菜单中切换，使用第三方平台接口代发消息\n* 由于官方机器人的限制，群聊需绑定 OpenID"
+    description = "在快捷菜单中切换，使用第三方平台接口代发消息/图片，支持长按撤回\n* 由于官方机器人的限制，群聊需绑定 OpenID"
 )
-class RobotMessageSender : BaseClickableFunctionHookItem() {
+class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
     companion object {
         var isRobotModeEnabled = false
     }
+
+    // ==========================================
+    // 注册长按消息菜单的目标组件（支持文本、图片、回复等）
+    // ==========================================
+    override val targetTypes = arrayOf(
+        "com.tencent.mobileqq.aio.msglist.holder.component.text.AIOTextContentComponent",
+        "com.tencent.mobileqq.aio.msglist.holder.component.pic.AIOPicContentComponent",
+        "com.tencent.mobileqq.aio.msglist.holder.component.reply.AIOReplyComponent",
+        "com.tencent.mobileqq.aio.msglist.holder.component.mix.AIOMixContentComponent"
+    )
 
     override fun entry(classLoader: ClassLoader) {
         // 1. 快捷菜单：开关代发模式
@@ -51,7 +68,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem() {
             }
         })
 
-        // 2. 快捷菜单：绑定当前会话的 OpenID（专门解决官方机器人群号是 32 位乱码的问题）
+        // 2. 快捷菜单：绑定当前会话的 OpenID
         BottomShortcutMenu.menus.add(object : IShortcutMenu {
             override fun isAdd(): Boolean = getItem(RobotMessageSender::class.java).isEnabled
             override val menuName: String = "绑定当前群/好友 OpenID"
@@ -61,155 +78,221 @@ class RobotMessageSender : BaseClickableFunctionHookItem() {
             }
         })
 
-        // 监听并拦截消息发送
+        // 3. 监听并拦截发消息（文本与图片）
         QQSendMsgListener.listeners.add { param, elems ->
-            // 如果功能没启用或者没处于机器人模式，不拦截
             if (!this.isEnabled || !isRobotModeEnabled) return@add
 
-            // 仅对单条纯文本消息进行接管
+            val realTargetId = Session.getCurrentPeerID()
+            val chatType = Session.getCurrentChatType()
+            val targetType = if (chatType == 2) "group" else "c2c"
+
+            val mappedOpenId = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realTargetId", "")
+            val finalTargetId = if (mappedOpenId.isNotEmpty()) mappedOpenId else realTargetId
+
+            // 拦截单条文本
             if (elems.size == 1 && elems[0].textElement != null) {
                 val text = elems[0].textElement.content
                 if (!text.isNullOrEmpty()) {
-                    param.result = null // 拦截原生发送请求
+                    param.result = null // 拦截
+                    sendTextViaRobot(text, finalTargetId, targetType)
+                }
+            }
+            // 拦截单张图片
+            else if (elems.size == 1 && elems[0].picElement != null) {
+                val picElem = elems[0].picElement
+                param.result = null // 拦截
 
-                    // 获取真实 ID（数字）
-                    val realTargetId = Session.getCurrentPeerID()
-                    val chatType = Session.getCurrentChatType()
-                    val targetType = if (chatType == 2) "group" else "c2c"
+                var imageUrl = picElem.originImageUrl
+                if (imageUrl.isNullOrEmpty() && !picElem.md5HexStr.isNullOrEmpty()) {
+                    imageUrl = "https://gchat.qpic.cn/gchatpic_new/0/0-0-${picElem.md5HexStr.uppercase()}/0"
+                }
 
-                    // 获取绑定的 OpenID（如果没有绑定，则回退使用真实数字 ID）
-                    val mappedOpenId = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realTargetId", "")
-                    val finalTargetId = if (mappedOpenId.isNotEmpty()) mappedOpenId else realTargetId
-
-                    sendViaRobot(text, finalTargetId, targetType)
+                if (!imageUrl.isNullOrEmpty()) {
+                    sendImageViaRobot(imageUrl, finalTargetId, targetType)
+                } else {
+                    SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "无法提取图片链接，发送失败") }
                 }
             }
         }
     }
 
-    private fun showBindingDialog(context: Context) {
-        val fixContext = CommonContextWrapper.createAppCompatContext(context)
-        val realId = try { Session.getCurrentPeerID() } catch (e: Exception) { "" }
-        
-        if (realId.isEmpty()) {
-            Toasts.error(fixContext, "无法获取当前会话，请在具体的聊天界面中使用")
-            return
-        }
+    // ==========================================
+    // 长按消息菜单：机器人代撤回
+    // ==========================================
+    override fun onGetMenu(aioMsgItem: Any, targetType: String, param: XC_MethodHook.MethodHookParam) {
+        if (!this.isEnabled) return
 
-        val builder = MaterialAlertDialogBuilder(fixContext)
-        builder.setTitle("绑定机器人 OpenID")
-        builder.setMessage("当前真实的数字群号/QQ号为：$realId\n\n如果你的机器人是官方机器人，请在下方填入机器人返回的 32 位 OpenID：")
+        val item: Any = CustomMenu.createItemIconNt(
+            aioMsgItem,
+            "机器人代撤回",
+            R.drawable.ic_baseline_auto_fix_high_24, // 复用魔法棒图标
+            R.id.item_respond_face // 随便借用一个无冲突的ID
+        ) {
+            try {
+                // 取出本地 msgId
+                val msgId = Reflex.invokeVirtual(aioMsgItem, "getMsgId") as Long
+                
+                val realTargetId = Session.getCurrentPeerID()
+                val isGroup = Session.getCurrentChatType() == 2
+                val mappedOpenId = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realTargetId", "")
+                val finalTargetId = if (mappedOpenId.isNotEmpty()) mappedOpenId else realTargetId
 
-        val etOpenId = EditText(fixContext).apply {
-            hint = "留空则使用真实数字 ID"
-            setText(ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realId", ""))
-        }
-        
-        val layout = LinearLayout(fixContext).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, 0, pad, pad)
-            addView(etOpenId)
-        }
+                recallViaRobot(msgId.toString(), finalTargetId, isGroup)
 
-        builder.setView(layout)
-        builder.setPositiveButton("保存并绑定") { _, _ ->
-            val inputId = etOpenId.text.toString().trim()
-            ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_openid_$realId", inputId)
-            Toasts.success(fixContext, "绑定成功！")
+            } catch (e: Exception) {
+                Logger.e("RobotRecall", e)
+                SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "获取消息ID失败") }
+            }
         }
-        builder.setNegativeButton("取消", null)
-        builder.show()
+        param.result = listOf(item) + param.result as List<*>
     }
 
-    private fun sendViaRobot(content: String, targetId: String, targetType: String) {
+    // ==========================================
+    // 接口请求方法集
+    // ==========================================
+
+    private fun sendTextViaRobot(content: String, targetId: String, targetType: String) {
         val sendSecret = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_send_secret", "")
         val key = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_key", "")
+        if (sendSecret.isEmpty()) return notifyMissSecret()
 
-        if (sendSecret.isEmpty()) {
-            SyncUtils.runOnUiThread {
-                Toasts.error(HostInfo.getApplication(), "请先前往模块设置配置机器人 Send Secret 密钥")
-            }
-            return
+        val url = StringBuilder("https://api.qx0.cn/api/qxypt/text.php?")
+            .append("send_secret=").append(URLEncoder.encode(sendSecret, "UTF-8"))
+            .append("&target_id=").append(URLEncoder.encode(targetId, "UTF-8"))
+            .append("&target_type=").append(URLEncoder.encode(targetType, "UTF-8"))
+            .append("&content=").append(URLEncoder.encode(content, "UTF-8"))
+            .apply { if (key.isNotEmpty()) append("&key=").append(URLEncoder.encode(key, "UTF-8")) }
+
+        doHttpGet(url.toString(), "机器人代发失败")
+    }
+
+    private fun sendImageViaRobot(imageUrl: String, targetId: String, targetType: String) {
+        val sendSecret = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_send_secret", "")
+        val key = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_key", "")
+        if (sendSecret.isEmpty()) return notifyMissSecret()
+
+        val url = StringBuilder("https://api.qx0.cn/api/qxypt/image.php?")
+            .append("send_secret=").append(URLEncoder.encode(sendSecret, "UTF-8"))
+            .append("&target_id=").append(URLEncoder.encode(targetId, "UTF-8"))
+            .append("&target_type=").append(URLEncoder.encode(targetType, "UTF-8"))
+            .append("&image_url=").append(URLEncoder.encode(imageUrl, "UTF-8"))
+            .apply { if (key.isNotEmpty()) append("&key=").append(URLEncoder.encode(key, "UTF-8")) }
+
+        SyncUtils.runOnUiThread { Toasts.info(HostInfo.getApplication(), "正在通过接口发送图片...") }
+        doHttpGet(url.toString(), "机器人发送图片失败")
+    }
+
+    private fun recallViaRobot(messageId: String, targetId: String, isGroup: Boolean) {
+        val sendSecret = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_send_secret", "")
+        val key = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_key", "")
+        if (sendSecret.isEmpty()) return notifyMissSecret()
+
+        val url = StringBuilder("https://api.qx0.cn/api/qxypt/recall.php?")
+            .append("send_secret=").append(URLEncoder.encode(sendSecret, "UTF-8"))
+            .append("&message_id=").append(URLEncoder.encode(messageId, "UTF-8"))
+
+        if (isGroup) {
+            url.append("&group_id=").append(URLEncoder.encode(targetId, "UTF-8"))
+        } else {
+            url.append("&openid=").append(URLEncoder.encode(targetId, "UTF-8"))
         }
 
-        val urlBuilder = java.lang.StringBuilder("https://api.qx0.cn/api/qxypt/text.php?")
-        urlBuilder.append("send_secret=").append(URLEncoder.encode(sendSecret, "UTF-8"))
-        urlBuilder.append("&target_id=").append(URLEncoder.encode(targetId, "UTF-8"))
-        urlBuilder.append("&target_type=").append(URLEncoder.encode(targetType, "UTF-8"))
-        urlBuilder.append("&content=").append(URLEncoder.encode(content, "UTF-8"))
+        if (key.isNotEmpty()) url.append("&key=").append(URLEncoder.encode(key, "UTF-8"))
 
-        if (key.isNotEmpty()) {
-            urlBuilder.append("&key=").append(URLEncoder.encode(key, "UTF-8"))
-        }
+        SyncUtils.runOnUiThread { Toasts.info(HostInfo.getApplication(), "请求撤回中...") }
+        doHttpGet(url.toString(), "机器人撤回请求失败")
+    }
 
-        val client = OkHttpClient()
-        val request = Request.Builder().url(urlBuilder.toString()).get().build()
-
-        client.newCall(request).enqueue(object : Callback {
+    private fun doHttpGet(url: String, errorMsg: String) {
+        OkHttpClient().newCall(Request.Builder().url(url).get().build()).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Logger.e("RobotMessageSender", e)
-                SyncUtils.runOnUiThread {
-                    Toasts.error(HostInfo.getApplication(), "代发失败: 网络错误或接口异常")
-                }
+                SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "$errorMsg: 网络异常") }
             }
-
             override fun onResponse(call: Call, response: Response) {
-                val body = response.body?.string()
-                Logger.d("RobotMessageSender response: $body")
+                val body = response.body?.string() ?: ""
+                Logger.d("RobotResponse: $body")
+                if (body.contains("\"code\":200") || body.contains("\"code\": 200")) {
+                    // Success, silent
+                } else {
+                    SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "接口返回错误: $body") }
+                }
             }
         })
     }
 
-    // 这里是模块设置里点击“机器人代发”弹出的全局配置窗口
+    private fun notifyMissSecret() = SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "请前往模块设置配置 Send Secret") }
+
+    // ==========================================
+    // UI: 对话框
+    // ==========================================
+
+    private fun showBindingDialog(context: Context) {
+        val fixContext = CommonContextWrapper.createAppCompatContext(context)
+        val realId = try { Session.getCurrentPeerID() } catch (e: Exception) { "" }
+        if (realId.isEmpty()) return Toasts.error(fixContext, "无法获取当前会话")
+
+        MaterialAlertDialogBuilder(fixContext).apply {
+            setTitle("绑定机器人 OpenID")
+            setMessage("当前真实 ID：$realId\n\n请在下方填入机器人返回的 32 位 OpenID：")
+            val etOpenId = EditText(fixContext).apply {
+                hint = "留空则使用真实数字 ID"
+                setText(ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realId", ""))
+            }
+            setView(LinearLayout(fixContext).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(50, 0, 50, 50)
+                addView(etOpenId)
+            })
+            setPositiveButton("保存") { _, _ ->
+                ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_openid_$realId", etOpenId.text.toString().trim())
+                Toasts.success(fixContext, "绑定成功！")
+            }
+            setNegativeButton("取消", null)
+        }.show()
+    }
+
     override fun onClick(context: Context?) {
         if (context == null) return
         val fixContext = CommonContextWrapper.createAppCompatContext(context)
-        val builder = MaterialAlertDialogBuilder(fixContext)
-        builder.setTitle("机器人代发配置")
-
         val layout = LinearLayout(fixContext).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
+            setPadding(50, 50, 50, 50)
         }
 
         val cbEnable = MaterialCheckBox(fixContext).apply {
-            text = "启用此功能 (打勾后聊天快捷菜单才会出现按钮)"
+            text = "启用此功能"
             isChecked = this@RobotMessageSender.isEnabled
         }
-        layout.addView(cbEnable)
-
         val etSecret = EditText(fixContext).apply {
             hint = "Send Secret"
             setText(ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_send_secret", ""))
         }
-        layout.addView(etSecret)
-
         val etKey = EditText(fixContext).apply {
             hint = "Key (可选)"
             setText(ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_key", ""))
         }
+        
+        layout.addView(cbEnable)
+        layout.addView(etSecret)
         layout.addView(etKey)
 
-        builder.setView(layout)
-        builder.setPositiveButton("保存") { _, _ ->
-            val isChecked = cbEnable.isChecked
-            this.isEnabled = isChecked
-            ConfigManager.dPutBoolean(Constants.PrekClickableXXX + this.path, isChecked)
-            if (isChecked) {
-                this.startLoad()
+        MaterialAlertDialogBuilder(fixContext).apply {
+            setTitle("机器人代发配置")
+            setView(layout)
+            setPositiveButton("保存") { _, _ ->
+                val isChecked = cbEnable.isChecked
+                this@RobotMessageSender.isEnabled = isChecked
+                ConfigManager.dPutBoolean(Constants.PrekClickableXXX + this@RobotMessageSender.path, isChecked)
+                if (isChecked) this@RobotMessageSender.startLoad()
+
+                ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_send_secret", etSecret.text.toString().trim())
+                ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_key", etKey.text.toString().trim())
+                Toasts.success(fixContext, "保存成功，请重启 QQ 生效")
             }
-
-            ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_send_secret", etSecret.text.toString().trim())
-            ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_key", etKey.text.toString().trim())
-            Toasts.success(fixContext, "保存成功，请重启 QQ 生效")
-        }
-        builder.setNegativeButton("取消", null)
-        builder.show()
+            setNegativeButton("取消", null)
+        }.show()
     }
 
-    override fun alwaysRun(): Boolean {
-        return true
-    }
+    override fun alwaysRun(): Boolean = true
 }

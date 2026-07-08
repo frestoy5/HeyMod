@@ -23,6 +23,7 @@ class MenuBuilderHook : ApiHookItem() {
         RespondFace(),
         MessageEncryptor(),
         FakeFileRecall(),
+        moe.ono.hooks.item.chat.RobotMessageSender()
     )
 
     override fun entry(classLoader: ClassLoader) {
