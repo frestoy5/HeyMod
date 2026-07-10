@@ -9,7 +9,6 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import de.robv.android.xposed.XC_MethodHook
 import moe.ono.R
-import moe.ono.bridge.ntapi.MsgServiceHelper
 import moe.ono.config.ConfigManager
 import moe.ono.constants.Constants
 import moe.ono.hooks._base.BaseClickableFunctionHookItem
@@ -45,9 +44,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
         var isRobotModeEnabled = false
     }
 
-    // ==========================================
-    // 注册长按消息菜单的目标组件（支持文本、图片、回复等）
-    // ==========================================
+    // 注册长按消息菜单的目标组件
     override val targetTypes = arrayOf(
         "com.tencent.mobileqq.aio.msglist.holder.component.text.AIOTextContentComponent",
         "com.tencent.mobileqq.aio.msglist.holder.component.pic.AIOPicContentComponent",
@@ -80,7 +77,8 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
 
         // 3. 监听并拦截发消息（文本与图片）
         QQSendMsgListener.listeners.add { param, elems ->
-            if (!this.isEnabled || !isRobotModeEnabled) return@add
+            // 关键修复：统一使用 getItem() 获取全局状态
+            if (!getItem(RobotMessageSender::class.java).isEnabled || !isRobotModeEnabled) return@add
 
             val realTargetId = Session.getCurrentPeerID()
             val chatType = Session.getCurrentChatType()
@@ -120,7 +118,8 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
     // 长按消息菜单：机器人代撤回
     // ==========================================
     override fun onGetMenu(aioMsgItem: Any, targetType: String, param: XC_MethodHook.MethodHookParam) {
-        if (!this.isEnabled) return
+        // 关键修复：长按菜单里不能用 this.isEnabled，必须用 getItem 拿全局状态
+        if (!getItem(RobotMessageSender::class.java).isEnabled) return
 
         val item: Any = CustomMenu.createItemIconNt(
             aioMsgItem,
@@ -129,7 +128,6 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
             R.id.item_respond_face // 随便借用一个无冲突的ID
         ) {
             try {
-                // 取出本地 msgId
                 val msgId = Reflex.invokeVirtual(aioMsgItem, "getMsgId") as Long
                 
                 val realTargetId = Session.getCurrentPeerID()
@@ -260,9 +258,11 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
             setPadding(50, 50, 50, 50)
         }
 
+        val globalItem = getItem(RobotMessageSender::class.java)
+
         val cbEnable = MaterialCheckBox(fixContext).apply {
             text = "启用此功能"
-            isChecked = this@RobotMessageSender.isEnabled
+            isChecked = globalItem.isEnabled
         }
         val etSecret = EditText(fixContext).apply {
             hint = "Send Secret"
@@ -282,9 +282,9 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
             setView(layout)
             setPositiveButton("保存") { _, _ ->
                 val isChecked = cbEnable.isChecked
-                this@RobotMessageSender.isEnabled = isChecked
-                ConfigManager.dPutBoolean(Constants.PrekClickableXXX + this@RobotMessageSender.path, isChecked)
-                if (isChecked) this@RobotMessageSender.startLoad()
+                globalItem.isEnabled = isChecked
+                ConfigManager.dPutBoolean(Constants.PrekClickableXXX + globalItem.path, isChecked)
+                if (isChecked) globalItem.startLoad()
 
                 ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_send_secret", etSecret.text.toString().trim())
                 ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_key", etKey.text.toString().trim())
