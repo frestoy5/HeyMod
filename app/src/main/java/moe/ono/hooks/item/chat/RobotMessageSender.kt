@@ -213,11 +213,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
             }
         }
     }
-</file_content>
-
-第二段（从 `onGetMenu` 到文件结束）：
-
-<file_content>
+    
     // ==========================================
     // 长按消息菜单：撤回最近一条
     // ==========================================
