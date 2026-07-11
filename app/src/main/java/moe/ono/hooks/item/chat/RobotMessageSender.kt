@@ -3,6 +3,7 @@ package moe.ono.hooks.item.chat
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Environment
+import android.util.Base64
 import android.widget.EditText
 import android.widget.LinearLayout
 import com.google.android.material.checkbox.MaterialCheckBox
@@ -26,19 +27,16 @@ import moe.ono.util.HostInfo
 import moe.ono.util.Logger
 import moe.ono.util.Session
 import moe.ono.util.SyncUtils
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 @SuppressLint("DiscouragedApi")
@@ -54,6 +52,14 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
         private const val JSON_TYPE = "application/json; charset=utf-8"
         private const val LOG_FILE_NAME = "robot_sender.log"
 
+        // 缓存：QQ本地msgId -> 官方API返回的消息ID（用于撤回）
+        private val sentMessageIds = ConcurrentHashMap<String, SentMessageInfo>()
+
+        data class SentMessageInfo(
+            val apiMessageId: String,  // 官方API返回的ID (ROBOT1.0_xxx)
+            val timestamp: Long        // 发送时间
+        )
+
         @Volatile
         private var cachedAccessToken: String? = null
 
@@ -62,8 +68,8 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
 
         private val httpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
             .build()
 
         private fun getLogFile(): File {
@@ -89,6 +95,12 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                 getLogFile().appendText(line)
             } catch (_: Exception) {}
             if (e != null) Logger.e(tag, e) else Logger.e(tag, RuntimeException(message))
+        }
+
+        // 清理超过 2 分钟的缓存消息 ID
+        private fun cleanExpiredSentIds() {
+            val now = System.currentTimeMillis()
+            sentMessageIds.entries.removeAll { now - it.value.timestamp > 120_000 }
         }
     }
 
@@ -124,7 +136,17 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
             }
         })
 
-        // 3. 监听并拦截发消息（文本与图片）
+        // 3. 快捷菜单：查看最近发送的消息（用于调试撤回）
+        BottomShortcutMenu.menus.add(object : IShortcutMenu {
+            override fun isAdd(): Boolean = getItem(RobotMessageSender::class.java).isEnabled
+            override val menuName: String = "撤回最近一条机器人消息"
+
+            override fun clickHandle(context: Context) {
+                recallLastMessage(context)
+            }
+        })
+
+        // 4. 监听并拦截发消息（文本与图片）
         QQSendMsgListener.listeners.add { param, elems ->
             if (!getItem(RobotMessageSender::class.java).isEnabled || !isRobotModeEnabled) return@add
 
@@ -148,18 +170,24 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                 val picElem = elems[0].picElement
                 param.result = null
 
-                var imageUrl = picElem.originImageUrl
-                if (imageUrl.isNullOrEmpty() && !picElem.md5HexStr.isNullOrEmpty()) {
-                    imageUrl = "https://gchat.qpic.cn/gchatpic_new/0/0-0-${picElem.md5HexStr.uppercase()}/0"
-                }
+                // 优先使用本地文件路径转 base64
+                val localPath = picElem.sourcePath
+                log("Intercept", "拦截图片: localPath=$localPath, originUrl=${picElem.originImageUrl}")
 
-                log("Intercept", "拦截图片: url=$imageUrl")
-
-                if (!imageUrl.isNullOrEmpty()) {
-                    sendMediaMessage(groupOpenId, 1, imageUrl)
+                if (!localPath.isNullOrEmpty() && File(localPath).exists()) {
+                    sendImageByFile(groupOpenId, File(localPath))
                 } else {
-                    logError("Intercept", "无法提取图片链接")
-                    SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "无法提取图片链接，发送失败") }
+                    // 本地文件不存在，尝试用 URL（可能失败）
+                    var imageUrl = picElem.originImageUrl
+                    if (imageUrl.isNullOrEmpty() && !picElem.md5HexStr.isNullOrEmpty()) {
+                        imageUrl = "https://gchat.qpic.cn/gchatpic_new/0/0-0-${picElem.md5HexStr.uppercase()}/0"
+                    }
+                    if (!imageUrl.isNullOrEmpty()) {
+                        sendMediaMessage(groupOpenId, 1, imageUrl)
+                    } else {
+                        logError("Intercept", "无法提取图片链接或本地路径")
+                        SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "无法提取图片，发送失败") }
+                    }
                 }
             }
         }
@@ -183,14 +211,47 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                 val mappedOpenId = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realTargetId", "")
                 val groupOpenId = if (mappedOpenId.isNotEmpty()) mappedOpenId else realTargetId
 
-                log("Recall", "请求撤回: msgId=$msgId, groupOpenId=$groupOpenId")
-                recallMessage(groupOpenId, msgId.toString())
+                // 尝试从缓存找到对应的 API 消息 ID
+                val sentInfo = sentMessageIds[msgId.toString()]
+                if (sentInfo != null) {
+                    log("Recall", "找到缓存: localMsgId=$msgId -> apiMsgId=${sentInfo.apiMessageId}")
+                    recallMessage(groupOpenId, sentInfo.apiMessageId)
+                } else {
+                    log("Recall", "缓存未命中: localMsgId=$msgId, 尝试直接使用")
+                    // 如果缓存里没有，说明不是机器人发的消息，或者已过期
+                    SyncUtils.runOnUiThread {
+                        Toasts.error(HostInfo.getApplication(), "该消息不是机器人发的，或已超过2分钟")
+                    }
+                }
             } catch (e: Exception) {
                 logError("Recall", "获取消息ID失败", e)
                 SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "获取消息ID失败") }
             }
         }
         param.result = listOf(item) + param.result as List<*>
+    }
+
+    // ==========================================
+    // 撤回最近一条机器人消息
+    // ==========================================
+    private fun recallLastMessage(context: Context) {
+        cleanExpiredSentIds()
+        if (sentMessageIds.isEmpty()) {
+            Toasts.error(context, "没有可撤回的消息（2分钟内）")
+            return
+        }
+
+        // 取最近一条
+        val latest = sentMessageIds.entries.maxByOrNull { it.value.timestamp }
+        if (latest != null) {
+            val realTargetId = Session.getCurrentPeerID()
+            val mappedOpenId = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realTargetId", "")
+            val groupOpenId = if (mappedOpenId.isNotEmpty()) mappedOpenId else realTargetId
+
+            log("Recall", "撤回最近消息: apiMsgId=${latest.value.apiMessageId}")
+            recallMessage(groupOpenId, latest.value.apiMessageId)
+            sentMessageIds.remove(latest.key)
+        }
     }
 
     // ==========================================
@@ -230,7 +291,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
 
             val json = JSONObject(respBody)
             val token = json.optString("access_token", "")
-            val expiresIn = json.optInt("expires_in", 7200)
+            val expiresIn = json.optString("expires_in", "7200").toIntOrNull() ?: 7200
 
             if (token.isNotEmpty()) {
                 cachedAccessToken = token
@@ -280,12 +341,108 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                 val respBody = response.body?.string() ?: ""
                 log("SendText", "响应: code=${response.code}, body=$respBody")
 
-                if (!response.isSuccessful) {
+                if (response.isSuccessful) {
+                    val json = JSONObject(respBody)
+                    val apiMsgId = json.optString("id", "")
+                    if (apiMsgId.isNotEmpty()) {
+                        // 缓存 API 消息 ID，用于后续撤回
+                        // 注意：这里我们无法直接拿到 QQ 本地 msgId，所以按时间存
+                        sentMessageIds[System.currentTimeMillis().toString()] = SentMessageInfo(apiMsgId, System.currentTimeMillis())
+                        cleanExpiredSentIds()
+                        log("SendText", "已缓存消息ID: $apiMsgId")
+                    }
+                } else {
                     SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送失败: $respBody") }
                 }
             } catch (e: Exception) {
                 logError("SendText", "发送异常", e)
                 SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送异常: ${e.message}") }
+            }
+        }.start()
+    }
+
+    private fun sendImageByFile(groupOpenId: String, file: File) {
+        Thread {
+            try {
+                val token = getAccessToken()
+                if (token == null) {
+                    SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "请先配置 App ID 和 Client Secret") }
+                    return@Thread
+                }
+
+                SyncUtils.runOnUiThread { Toasts.info(HostInfo.getApplication(), "正在上传图片...") }
+
+                // 读取文件转 base64
+                val fileBytes = file.readBytes()
+                val base64Data = Base64.encodeToString(fileBytes, Base64.NO_WRAP)
+                log("SendImage", "图片文件大小: ${fileBytes.size} bytes, base64长度: ${base64Data.length}")
+
+                // 第一步：上传文件
+                val uploadBody = JSONObject().apply {
+                    put("file_type", 1)
+                    put("file_data", base64Data)
+                }
+
+                val uploadUrl = "$BASE_URL/v2/groups/$groupOpenId/files"
+                log("SendImage", "上传请求: POST $uploadUrl")
+
+                val uploadRequest = Request.Builder()
+                    .url(uploadUrl)
+                    .addHeader("Authorization", "QQBot $token")
+                    .post(uploadBody.toString().toRequestBody(JSON_TYPE.toMediaType()))
+                    .build()
+
+                val uploadResponse = httpClient.newCall(uploadRequest).execute()
+                val uploadRespBody = uploadResponse.body?.string() ?: ""
+                log("SendImage", "上传响应: code=${uploadResponse.code}, body=$uploadRespBody")
+
+                if (!uploadResponse.isSuccessful) {
+                    SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "上传图片失败: $uploadRespBody") }
+                    return@Thread
+                }
+
+                val uploadJson = JSONObject(uploadRespBody)
+                val fileInfo = uploadJson.optString("file_info", "")
+                if (fileInfo.isEmpty()) {
+                    logError("SendImage", "上传返回无 file_info: $uploadRespBody")
+                    SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "上传返回无 file_info") }
+                    return@Thread
+                }
+
+                // 第二步：发送富媒体消息
+                val msgBody = JSONObject().apply {
+                    put("msg_type", 7)
+                    put("media", JSONObject().put("file_info", fileInfo))
+                    put("msg_seq", (1..999999).random())
+                }
+
+                val msgUrl = "$BASE_URL/v2/groups/$groupOpenId/messages"
+                log("SendImage", "发送请求: POST $msgUrl")
+
+                val msgRequest = Request.Builder()
+                    .url(msgUrl)
+                    .addHeader("Authorization", "QQBot $token")
+                    .post(msgBody.toString().toRequestBody(JSON_TYPE.toMediaType()))
+                    .build()
+
+                val msgResponse = httpClient.newCall(msgRequest).execute()
+                val msgRespBody = msgResponse.body?.string() ?: ""
+                log("SendImage", "发送响应: code=${msgResponse.code}, body=$msgRespBody")
+
+                if (msgResponse.isSuccessful) {
+                    val json = JSONObject(msgRespBody)
+                    val apiMsgId = json.optString("id", "")
+                    if (apiMsgId.isNotEmpty()) {
+                        sentMessageIds[System.currentTimeMillis().toString()] = SentMessageInfo(apiMsgId, System.currentTimeMillis())
+                        cleanExpiredSentIds()
+                    }
+                    SyncUtils.runOnUiThread { Toasts.success(HostInfo.getApplication(), "图片发送成功") }
+                } else {
+                    SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送图片失败: $msgRespBody") }
+                }
+            } catch (e: Exception) {
+                logError("SendImage", "发送图片异常", e)
+                SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送图片异常: ${e.message}") }
             }
         }.start()
     }
@@ -301,7 +458,6 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
 
                 SyncUtils.runOnUiThread { Toasts.info(HostInfo.getApplication(), "正在上传媒体文件...") }
 
-                // 第一步：上传文件获取 file_info
                 val uploadBody = JSONObject().apply {
                     put("file_type", fileType)
                     put("url", url)
@@ -334,9 +490,6 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                     return@Thread
                 }
 
-                log("SendMedia", "file_info 获取成功, 长度=${fileInfo.length}")
-
-                // 第二步：发送富媒体消息
                 val msgBody = JSONObject().apply {
                     put("msg_type", 7)
                     put("media", JSONObject().put("file_info", fileInfo))
@@ -345,7 +498,6 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
 
                 val msgUrl = "$BASE_URL/v2/groups/$groupOpenId/messages"
                 log("SendMedia", "发送请求: POST $msgUrl")
-                log("SendMedia", "发送请求体: $msgBody")
 
                 val msgRequest = Request.Builder()
                     .url(msgUrl)
@@ -357,10 +509,16 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                 val msgRespBody = msgResponse.body?.string() ?: ""
                 log("SendMedia", "发送响应: code=${msgResponse.code}, body=$msgRespBody")
 
-                if (!msgResponse.isSuccessful) {
-                    SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送媒体失败: $msgRespBody") }
-                } else {
+                if (msgResponse.isSuccessful) {
+                    val json = JSONObject(msgRespBody)
+                    val apiMsgId = json.optString("id", "")
+                    if (apiMsgId.isNotEmpty()) {
+                        sentMessageIds[System.currentTimeMillis().toString()] = SentMessageInfo(apiMsgId, System.currentTimeMillis())
+                        cleanExpiredSentIds()
+                    }
                     SyncUtils.runOnUiThread { Toasts.success(HostInfo.getApplication(), "媒体发送成功") }
+                } else {
+                    SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送媒体失败: $msgRespBody") }
                 }
             } catch (e: Exception) {
                 logError("SendMedia", "发送媒体异常", e)
@@ -417,6 +575,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
         MaterialAlertDialogBuilder(fixContext).apply {
             setTitle("绑定群 OpenID")
             setMessage("当前真实 ID：$realId\n\n请在下方填入群的 OpenID（32位大写字母数字）：")
+            <file_content>
             val etOpenId = EditText(fixContext).apply {
                 hint = "留空则使用真实数字 ID"
                 setText(ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realId", ""))
