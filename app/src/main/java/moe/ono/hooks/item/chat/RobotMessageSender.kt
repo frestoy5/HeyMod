@@ -1,3 +1,4 @@
+
 package moe.ono.hooks.item.chat
 
 import android.annotation.SuppressLint
@@ -194,7 +195,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
     }
 
     // ==========================================
-    // 长按消息菜单：机器人代撤回
+    // 长按消息菜单：机器人代撤回（改为撤回最近一条）
     // ==========================================
     override fun onGetMenu(aioMsgItem: Any, targetType: String, param: XC_MethodHook.MethodHookParam) {
         if (!getItem(RobotMessageSender::class.java).isEnabled) return
@@ -206,26 +207,29 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
             R.id.item_respond_face
         ) {
             try {
-                val msgId = Reflex.invokeVirtual(aioMsgItem, "getMsgId") as Long
                 val realTargetId = Session.getCurrentPeerID()
                 val mappedOpenId = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realTargetId", "")
                 val groupOpenId = if (mappedOpenId.isNotEmpty()) mappedOpenId else realTargetId
 
-                // 尝试从缓存找到对应的 API 消息 ID
-                val sentInfo = sentMessageIds[msgId.toString()]
-                if (sentInfo != null) {
-                    log("Recall", "找到缓存: localMsgId=$msgId -> apiMsgId=${sentInfo.apiMessageId}")
-                    recallMessage(groupOpenId, sentInfo.apiMessageId)
-                } else {
-                    log("Recall", "缓存未命中: localMsgId=$msgId, 尝试直接使用")
-                    // 如果缓存里没有，说明不是机器人发的消息，或者已过期
+                cleanExpiredSentIds()
+
+                if (sentMessageIds.isEmpty()) {
                     SyncUtils.runOnUiThread {
-                        Toasts.error(HostInfo.getApplication(), "该消息不是机器人发的，或已超过2分钟")
+                        Toasts.error(HostInfo.getApplication(), "没有可撤回的机器人消息（2分钟内）")
                     }
+                    return@createItemIconNt
+                }
+
+                // 撤回最近一条
+                val latest = sentMessageIds.entries.maxByOrNull { it.value.timestamp }
+                if (latest != null) {
+                    log("Recall", "长按撤回最近消息: apiMsgId=${latest.value.apiMessageId}")
+                    recallMessage(groupOpenId, latest.value.apiMessageId)
+                    sentMessageIds.remove(latest.key)
                 }
             } catch (e: Exception) {
-                logError("Recall", "获取消息ID失败", e)
-                SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "获取消息ID失败") }
+                logError("Recall", "撤回失败", e)
+                SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "撤回失败") }
             }
         }
         param.result = listOf(item) + param.result as List<*>
