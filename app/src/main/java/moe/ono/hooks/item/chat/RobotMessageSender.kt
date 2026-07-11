@@ -575,7 +575,6 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
         MaterialAlertDialogBuilder(fixContext).apply {
             setTitle("绑定群 OpenID")
             setMessage("当前真实 ID：$realId\n\n请在下方填入群的 OpenID（32位大写字母数字）：")
-            <file_content>
             val etOpenId = EditText(fixContext).apply {
                 hint = "留空则使用真实数字 ID"
                 setText(ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realId", ""))
