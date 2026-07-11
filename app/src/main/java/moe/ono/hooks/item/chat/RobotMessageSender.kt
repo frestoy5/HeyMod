@@ -2,6 +2,7 @@ package moe.ono.hooks.item.chat
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Environment
 import android.widget.EditText
 import android.widget.LinearLayout
 import com.google.android.material.checkbox.MaterialCheckBox
@@ -33,7 +34,11 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 @SuppressLint("DiscouragedApi")
@@ -47,6 +52,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
 
         private const val BASE_URL = "https://api.sgroup.qq.com"
         private const val JSON_TYPE = "application/json; charset=utf-8"
+        private const val LOG_FILE_NAME = "robot_sender.log"
 
         @Volatile
         private var cachedAccessToken: String? = null
@@ -59,6 +65,31 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .build()
+
+        private fun getLogFile(): File {
+            val dir = File(Environment.getExternalStorageDirectory(), "Download")
+            if (!dir.exists()) dir.mkdirs()
+            return File(dir, LOG_FILE_NAME)
+        }
+
+        fun log(tag: String, message: String) {
+            val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date())
+            val line = "[$time] [$tag] $message\n"
+            try {
+                getLogFile().appendText(line)
+            } catch (_: Exception) {}
+            Logger.d("$tag: $message")
+        }
+
+        fun logError(tag: String, message: String, e: Exception? = null) {
+            val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date())
+            val errorDetail = if (e != null) " | Exception: ${e.javaClass.simpleName}: ${e.message}" else ""
+            val line = "[$time] [ERROR][$tag] $message$errorDetail\n"
+            try {
+                getLogFile().appendText(line)
+            } catch (_: Exception) {}
+            if (e != null) Logger.e(tag, e) else Logger.e(tag, RuntimeException(message))
+        }
     }
 
     override val targetTypes = arrayOf(
@@ -69,6 +100,8 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
     )
 
     override fun entry(classLoader: ClassLoader) {
+        log("Init", "RobotMessageSender 初始化")
+
         // 1. 快捷菜单：开关代发模式
         BottomShortcutMenu.menus.add(object : IShortcutMenu {
             override fun isAdd(): Boolean = getItem(RobotMessageSender::class.java).isEnabled
@@ -99,10 +132,13 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
             val mappedOpenId = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realTargetId", "")
             val groupOpenId = if (mappedOpenId.isNotEmpty()) mappedOpenId else realTargetId
 
+            log("Intercept", "拦截消息 -> groupOpenId=$groupOpenId, elems.size=${elems.size}")
+
             // 拦截单条文本
             if (elems.size == 1 && elems[0].textElement != null) {
                 val text = elems[0].textElement.content
                 if (!text.isNullOrEmpty()) {
+                    log("Intercept", "拦截文本: $text")
                     param.result = null
                     sendTextMessage(groupOpenId, text)
                 }
@@ -117,9 +153,12 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                     imageUrl = "https://gchat.qpic.cn/gchatpic_new/0/0-0-${picElem.md5HexStr.uppercase()}/0"
                 }
 
+                log("Intercept", "拦截图片: url=$imageUrl")
+
                 if (!imageUrl.isNullOrEmpty()) {
                     sendMediaMessage(groupOpenId, 1, imageUrl)
                 } else {
+                    logError("Intercept", "无法提取图片链接")
                     SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "无法提取图片链接，发送失败") }
                 }
             }
@@ -144,9 +183,10 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                 val mappedOpenId = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_openid_$realTargetId", "")
                 val groupOpenId = if (mappedOpenId.isNotEmpty()) mappedOpenId else realTargetId
 
+                log("Recall", "请求撤回: msgId=$msgId, groupOpenId=$groupOpenId")
                 recallMessage(groupOpenId, msgId.toString())
             } catch (e: Exception) {
-                Logger.e("RobotRecall", e)
+                logError("Recall", "获取消息ID失败", e)
                 SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "获取消息ID失败") }
             }
         }
@@ -158,14 +198,20 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
     // ==========================================
 
     private fun getAccessToken(): String? {
-        // 缓存未过期则直接返回
         if (cachedAccessToken != null && System.currentTimeMillis() < tokenExpireTime) {
+            log("Auth", "使用缓存 token")
             return cachedAccessToken
         }
 
         val appId = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_app_id", "")
         val clientSecret = ConfigManager.dGetString(Constants.PrekCfgXXX + "robot_client_secret", "")
-        if (appId.isEmpty() || clientSecret.isEmpty()) return null
+
+        log("Auth", "请求新 token: appId=$appId")
+
+        if (appId.isEmpty() || clientSecret.isEmpty()) {
+            logError("Auth", "appId 或 clientSecret 为空")
+            return null
+        }
 
         val body = JSONObject().apply {
             put("appId", appId)
@@ -179,22 +225,24 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
 
         return try {
             val response = httpClient.newCall(request).execute()
-            val respBody = response.body?.string() ?: return null
+            val respBody = response.body?.string() ?: ""
+            log("Auth", "token 响应: code=${response.code}, body=$respBody")
+
             val json = JSONObject(respBody)
             val token = json.optString("access_token", "")
             val expiresIn = json.optInt("expires_in", 7200)
 
             if (token.isNotEmpty()) {
                 cachedAccessToken = token
-                // 提前 60 秒过期，避免边界问题
                 tokenExpireTime = System.currentTimeMillis() + (expiresIn - 60) * 1000L
+                log("Auth", "token 获取成功, 有效期 ${expiresIn}s")
                 token
             } else {
-                Logger.e("RobotAuth", "获取 token 失败: $respBody")
+                logError("Auth", "token 为空: $respBody")
                 null
             }
         } catch (e: Exception) {
-            Logger.e("RobotAuth", e)
+            logError("Auth", "获取 token 异常", e)
             null
         }
     }
@@ -218,21 +266,25 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                     put("msg_seq", (1..999999).random())
                 }
 
+                val url = "$BASE_URL/v2/groups/$groupOpenId/messages"
+                log("SendText", "请求: POST $url")
+                log("SendText", "请求体: $body")
+
                 val request = Request.Builder()
-                    .url("$BASE_URL/v2/groups/$groupOpenId/messages")
+                    .url(url)
                     .addHeader("Authorization", "QQBot $token")
                     .post(body.toString().toRequestBody(JSON_TYPE.toMediaType()))
                     .build()
 
                 val response = httpClient.newCall(request).execute()
                 val respBody = response.body?.string() ?: ""
-                Logger.d("RobotSendText: $respBody")
+                log("SendText", "响应: code=${response.code}, body=$respBody")
 
                 if (!response.isSuccessful) {
                     SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送失败: $respBody") }
                 }
             } catch (e: Exception) {
-                Logger.e("RobotSendText", e)
+                logError("SendText", "发送异常", e)
                 SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送异常: ${e.message}") }
             }
         }.start()
@@ -255,14 +307,19 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                     put("url", url)
                 }
 
+                val uploadUrl = "$BASE_URL/v2/groups/$groupOpenId/files"
+                log("SendMedia", "上传请求: POST $uploadUrl")
+                log("SendMedia", "上传请求体: $uploadBody")
+
                 val uploadRequest = Request.Builder()
-                    .url("$BASE_URL/v2/groups/$groupOpenId/files")
+                    .url(uploadUrl)
                     .addHeader("Authorization", "QQBot $token")
                     .post(uploadBody.toString().toRequestBody(JSON_TYPE.toMediaType()))
                     .build()
 
                 val uploadResponse = httpClient.newCall(uploadRequest).execute()
                 val uploadRespBody = uploadResponse.body?.string() ?: ""
+                log("SendMedia", "上传响应: code=${uploadResponse.code}, body=$uploadRespBody")
 
                 if (!uploadResponse.isSuccessful) {
                     SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "上传失败: $uploadRespBody") }
@@ -272,9 +329,12 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                 val uploadJson = JSONObject(uploadRespBody)
                 val fileInfo = uploadJson.optString("file_info", "")
                 if (fileInfo.isEmpty()) {
+                    logError("SendMedia", "上传返回无 file_info: $uploadRespBody")
                     SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "上传返回无 file_info") }
                     return@Thread
                 }
+
+                log("SendMedia", "file_info 获取成功, 长度=${fileInfo.length}")
 
                 // 第二步：发送富媒体消息
                 val msgBody = JSONObject().apply {
@@ -283,21 +343,27 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                     put("msg_seq", (1..999999).random())
                 }
 
+                val msgUrl = "$BASE_URL/v2/groups/$groupOpenId/messages"
+                log("SendMedia", "发送请求: POST $msgUrl")
+                log("SendMedia", "发送请求体: $msgBody")
+
                 val msgRequest = Request.Builder()
-                    .url("$BASE_URL/v2/groups/$groupOpenId/messages")
+                    .url(msgUrl)
                     .addHeader("Authorization", "QQBot $token")
                     .post(msgBody.toString().toRequestBody(JSON_TYPE.toMediaType()))
                     .build()
 
                 val msgResponse = httpClient.newCall(msgRequest).execute()
                 val msgRespBody = msgResponse.body?.string() ?: ""
-                Logger.d("RobotSendMedia: $msgRespBody")
+                log("SendMedia", "发送响应: code=${msgResponse.code}, body=$msgRespBody")
 
                 if (!msgResponse.isSuccessful) {
                     SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送媒体失败: $msgRespBody") }
+                } else {
+                    SyncUtils.runOnUiThread { Toasts.success(HostInfo.getApplication(), "媒体发送成功") }
                 }
             } catch (e: Exception) {
-                Logger.e("RobotSendMedia", e)
+                logError("SendMedia", "发送媒体异常", e)
                 SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "发送媒体异常: ${e.message}") }
             }
         }.start()
@@ -314,15 +380,18 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
 
                 SyncUtils.runOnUiThread { Toasts.info(HostInfo.getApplication(), "请求撤回中...") }
 
+                val recallUrl = "$BASE_URL/v2/groups/$groupOpenId/messages/$messageId"
+                log("Recall", "撤回请求: DELETE $recallUrl")
+
                 val request = Request.Builder()
-                    .url("$BASE_URL/v2/groups/$groupOpenId/messages/$messageId")
+                    .url(recallUrl)
                     .addHeader("Authorization", "QQBot $token")
                     .delete()
                     .build()
 
                 val response = httpClient.newCall(request).execute()
                 val respBody = response.body?.string() ?: ""
-                Logger.d("RobotRecall: code=${response.code}, body=$respBody")
+                log("Recall", "撤回响应: code=${response.code}, body=$respBody")
 
                 if (response.isSuccessful || response.code == 200) {
                     SyncUtils.runOnUiThread { Toasts.success(HostInfo.getApplication(), "撤回成功") }
@@ -330,7 +399,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                     SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "撤回失败: $respBody") }
                 }
             } catch (e: Exception) {
-                Logger.e("RobotRecall", e)
+                logError("Recall", "撤回异常", e)
                 SyncUtils.runOnUiThread { Toasts.error(HostInfo.getApplication(), "撤回异常: ${e.message}") }
             }
         }.start()
@@ -394,6 +463,7 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
 
         MaterialAlertDialogBuilder(fixContext).apply {
             setTitle("机器人代发配置（官方 API）")
+            setMessage("日志文件路径: Download/$LOG_FILE_NAME")
             setView(layout)
             setPositiveButton("保存") { _, _ ->
                 val isChecked = cbEnable.isChecked
@@ -404,11 +474,18 @@ class RobotMessageSender : BaseClickableFunctionHookItem(), OnMenuBuilder {
                 ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_app_id", etAppId.text.toString().trim())
                 ConfigManager.dPutString(Constants.PrekCfgXXX + "robot_client_secret", etClientSecret.text.toString().trim())
 
-                // 清除缓存 token，下次请求重新获取
                 cachedAccessToken = null
                 tokenExpireTime = 0
 
                 Toasts.success(fixContext, "保存成功")
+            }
+            setNeutralButton("清除日志") { _, _ ->
+                try {
+                    getLogFile().writeText("")
+                    Toasts.success(fixContext, "日志已清除")
+                } catch (e: Exception) {
+                    Toasts.error(fixContext, "清除失败: ${e.message}")
+                }
             }
             setNegativeButton("取消", null)
         }.show()
