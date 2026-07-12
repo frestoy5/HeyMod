@@ -1,0 +1,49 @@
+package moe.ono.hooks.item.qfun
+
+import android.content.Context
+import android.widget.EditText
+import android.widget.LinearLayout
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import moe.ono.config.ConfigManager
+import moe.ono.hooks._base.BaseClickableFunctionHookItem
+import moe.ono.hooks._core.annotation.HookItem
+import moe.ono.hooks.base.api.QQSendMsgListener
+import moe.ono.hooks.base.util.Toasts
+
+@HookItem(path = "移植功能/消息/修改图片外显", description = "拦截发信流程修改图片与表情的外显文字（为纯文本长度需小于30）")
+class ModifyPicSummary : BaseClickableFunctionHookItem() {
+    override fun entry(classLoader: ClassLoader) {
+        QQSendMsgListener.listeners.add { _, elems ->
+            if (!configIsEnable()) return@add
+            val cachedSummary = ConfigManager.dGetString("qfun_ModifyPicSummary_text", "")
+            if (cachedSummary.isEmpty()) return@add
+
+            elems.forEach { element ->
+                element.picElement?.summary = cachedSummary
+                element.marketFaceElement?.faceName = cachedSummary
+            }
+        }
+    }
+
+    override fun onClick(context: Context?) {
+        if (context == null) return
+        val builder = MaterialAlertDialogBuilder(context)
+        builder.setTitle("修改图片外显")
+        val input = EditText(context)
+        input.hint = "输入外显文本(长度<=30)"
+        input.setText(ConfigManager.dGetString("qfun_ModifyPicSummary_text", ""))
+
+        val layout = LinearLayout(context)
+        layout.setPadding(50, 20, 50, 20)
+        layout.addView(input)
+        builder.setView(layout)
+
+        builder.setPositiveButton("保存") { _, _ ->
+            val text = input.text.toString().trim()
+            ConfigManager.dPutString("qfun_ModifyPicSummary_text", text)
+            Toasts.success(context, "设置成功: $text")
+        }
+        builder.setNegativeButton("取消", null)
+        builder.show()
+    }
+}
