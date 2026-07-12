@@ -9,18 +9,25 @@ import moe.ono.hooks._base.BaseClickableFunctionHookItem
 import moe.ono.hooks._core.annotation.HookItem
 import moe.ono.hooks.base.api.QQSendMsgListener
 import moe.ono.hooks.base.util.Toasts
+import moe.ono.reflex.FieldUtils
 
 @HookItem(path = "移植功能/消息/修改图片外显", description = "拦截发信流程修改图片与表情的外显文字（为纯文本长度需小于30）")
 class ModifyPicSummary : BaseClickableFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         QQSendMsgListener.listeners.add { _, elems ->
-            if (!configIsEnable()) return@add
+            // BaseClickableFunctionHookItem 判断开关使用 this.isEnabled
+            if (!this.isEnabled) return@add
             val cachedSummary = ConfigManager.dGetString("qfun_ModifyPicSummary_text", "")
             if (cachedSummary.isEmpty()) return@add
 
             elems.forEach { element ->
-                element.picElement?.summary = cachedSummary
-                element.marketFaceElement?.faceName = cachedSummary
+                // 通过反射绕过 Kotlin 的 val 限制强制赋值
+                element.picElement?.let { pic ->
+                    FieldUtils.setField(pic, "summary", cachedSummary)
+                }
+                element.marketFaceElement?.let { face ->
+                    FieldUtils.setField(face, "faceName", cachedSummary)
+                }
             }
         }
     }

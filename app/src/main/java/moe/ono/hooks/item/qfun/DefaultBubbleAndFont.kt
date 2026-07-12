@@ -1,7 +1,6 @@
 package moe.ono.hooks.item.qfun
 
 import android.view.View
-import com.tencent.qqnt.kernel.nativeinterface.MsgAttributeInfo
 import com.tencent.qqnt.kernel.nativeinterface.MsgRecord
 import moe.ono.hooks._base.BaseSwitchFunctionHookItem
 import moe.ono.hooks._core.annotation.HookItem
@@ -15,7 +14,8 @@ class DefaultBubbleAndFont : BaseSwitchFunctionHookItem() {
             override fun onViewUpdateAfter(msgItemView: View, msgRecordObj: Any) {
                 val msgRecord = msgRecordObj as MsgRecord
                 if (msgRecord.senderUin != QAppUtils.getCurrentUin().toLongOrNull()) {
-                    msgRecord.msgAttrs = HashMap<Int, MsgAttributeInfo>()
+                    // msgAttrs 通常是 val 的 HashMap，直接 clear 清空即可达到恢复默认气泡的效果
+                    msgRecord.msgAttrs?.clear()
                 }
             }
         })

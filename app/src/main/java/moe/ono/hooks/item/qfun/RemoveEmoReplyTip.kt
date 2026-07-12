@@ -14,13 +14,27 @@ import moe.ono.util.Logger
 class RemoveEmoReplyTip : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         QQMessageViewListener.addMessageViewUpdateListener(this, object : QQMessageViewListener.OnChatViewUpdateListener {
+            @Suppress("UNCHECKED_CAST")
             override fun onViewUpdateAfter(msgItemView: View, msgRecordObj: Any) {
                 try {
                     val msgRecord = msgRecordObj as MsgRecord
                     val elements = msgRecord.elements ?: return
                     if (elements.isEmpty()) return
                     val grayTip = elements[0].grayTipElement ?: return
-                    if (grayTip.xmlElement?.contains("回应了你的") == true) {
+                    
+                    // 获取 xmlElement 并安全转换为 String
+                    val xmlObj = grayTip.xmlElement
+                    val xmlStr = when (xmlObj) {
+                        is ByteArray -> String(xmlObj, Charsets.UTF_8)
+                        is Iterable<*> -> {
+                            // 处理 ArrayList<Byte> 的情况
+                            val bytes = (xmlObj as Iterable<Byte>).toList().toByteArray()
+                            String(bytes, Charsets.UTF_8)
+                        }
+                        else -> xmlObj?.toString() ?: ""
+                    }
+
+                    if (xmlStr.contains("回应了你的")) {
                         val contact = ContactCompat(msgRecord.chatType, msgRecord.peerUid, "")
                         val rawSvc = MsgServiceHelper.getKernelMsgServiceRaw(AppRuntimeHelper.getQQAppInterface())
                         rawSvc?.let {
