@@ -102,14 +102,10 @@ open class OUOSettingActivity : BaseActivity() {
         setTheme(R.style.Theme_Ono)
     }
 
-    /**
-     * Handle saved instance state ourselves
-     */
     override fun shouldRetainActivitySavedInstanceState() = false
 
     @SuppressLint("CommitTransaction")
     override fun doOnCreate(savedInstanceState: Bundle?): Boolean {
-        // we don't want the Fragment to be recreated
         DynamicColors.applyToActivitiesIfAvailable(this.application)
         getTheme().applyStyle(rikka.material.preference.R.style.ThemeOverlay_Rikka_Material3_Preference, true)
 
@@ -119,7 +115,7 @@ open class OUOSettingActivity : BaseActivity() {
         super.doOnCreate(null)
         binding = ActivitySettingBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        // update window background, I don't know why, but it's necessary
+        
         val bgColor = ThemeAttrUtils.resolveColorOrDefaultColorInt(this, android.R.attr.windowBackground, 0)
         window.setBackgroundDrawable(bgColor.toDrawable())
         window.setSoftInputMode(
@@ -131,8 +127,6 @@ open class OUOSettingActivity : BaseActivity() {
         if (isInHostProcess) {
             val isThemeLightMode = resources.getBoolean(R.bool.is_not_night_mode)
             if (isThemeLightMode) {
-                // QQ 8.9.78(4548)+
-                // We need to tell system we are using a light title bar and we want a dark status bar text
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     val insetsController = window.decorView.windowInsetsController
                     val flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
@@ -159,7 +153,6 @@ open class OUOSettingActivity : BaseActivity() {
             }
         }
 
-
         if (title != null) {
             mAppToolBar.title = title
             mAppToolBar.menu.clear()
@@ -168,7 +161,6 @@ open class OUOSettingActivity : BaseActivity() {
         if (subtitle != null) {
             mAppToolBar.subtitle = subtitle
         }
-
 
         supportFragmentManager
             .beginTransaction()
@@ -182,13 +174,26 @@ open class OUOSettingActivity : BaseActivity() {
             )
             .commit()
 
-
         return true
     }
 
     class SettingsFragment : PreferenceFragmentCompat() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.root_preferences, rootKey)
+            
+            // ========================================================
+            // 【核心修复】：在这里动态强行插入“移植功能”入口到设置主界面！
+            // ========================================================
+            val screen = preferenceScreen
+            val portFeaturePref = Preference(requireContext()).apply {
+                key = "移植功能"
+                title = "移植功能 (QFun)"
+                summary = "从其他模块移植过来的功能合集"
+                isPersistent = false
+            }
+            screen.addPreference(portFeaturePref)
+            // ========================================================
+
             val version = findPreference<Preference>("version")
             val buildTime = findPreference<Preference>("build_time")
             val buildUUID = findPreference<Preference>("build_uuid")
@@ -205,7 +210,6 @@ open class OUOSettingActivity : BaseActivity() {
             }
 
             hookPriority?.value = ConfigManager.getDefaultConfig().getInt(PrekCfgXXX+"hook_priority", 50).toString()
-
             hookPriority?.setOnPreferenceChangeListener { _, newValue ->
                 ConfigManager.getDefaultConfig().edit().putInt(PrekCfgXXX+"hook_priority",
                     Integer.parseInt(newValue.toString())
@@ -218,11 +222,11 @@ open class OUOSettingActivity : BaseActivity() {
             val key = preference.key
             when (key) {
                 "telegram" -> {
-                    jump(requireContext(), "https://t.me/ouom_pub")
+                    jump(requireContext(), "https://t.me/Zcraft")
                     return super.onPreferenceTreeClick(preference)
                 }
                 "github" -> {
-                    jump(requireContext(), "https://github.com/cwuom/ono")
+                    jump(requireContext(), "https://github.com/CattaFish")
                     return super.onPreferenceTreeClick(preference)
                 }
                 "build_time", "build_uuid", "version","prek_enable_log", "hook_priority","heymod" -> {
@@ -248,14 +252,12 @@ open class OUOSettingActivity : BaseActivity() {
         if (intent.getStringExtra("title") == null){
             menuInflater.inflate(R.menu.ouo_setting_menu, menu)
         }
-
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         val id = item.itemId
         if (id == R.id.menu_remove_all_method_signature) {
-
             MaterialAlertDialogBuilder(this)
                 .setTitle("确定重新适配宿主吗？")
                 .setMessage("这可能会花费一些时间。")
@@ -266,13 +268,11 @@ open class OUOSettingActivity : BaseActivity() {
                 }
                 .setNegativeButton("取消") { _: DialogInterface, _: Int -> }
                 .show()
-
         } else {
             return super@OUOSettingActivity.onOptionsItemSelected(item)
         }
         return true
     }
-
 
     open val layoutPaddingTop: Int
         get() = max(mAppBarLayoutHeight, statusBarLayoutInsect)
@@ -282,7 +282,6 @@ open class OUOSettingActivity : BaseActivity() {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        // notifies the fragment that it is attached to the window
         for (fragment in mFragmentStack) {
             fragment.notifyLayoutPaddingsChanged()
         }
@@ -296,18 +295,14 @@ open class OUOSettingActivity : BaseActivity() {
         }
     }
 
-    
-
     @CallSuper
     override fun doOnResume() {
         super.doOnResume()
         synchronized(mPendingActionsLock) {
-            // on start actions
             for (action in mPendingOnStartActions) {
                 action.run()
             }
             mPendingOnStartActions.clear()
-            // on resume actions
             for (action in mPendingOnResumeActions) {
                 action.run()
             }
@@ -318,7 +313,6 @@ open class OUOSettingActivity : BaseActivity() {
     @CallSuper
     override fun doOnStart() {
         super.doOnStart()
-        // on start actions
         synchronized(mPendingActionsLock) {
             for (action in mPendingOnStartActions) {
                 action.run()
@@ -327,9 +321,6 @@ open class OUOSettingActivity : BaseActivity() {
         }
     }
 
-    /*
-   * Hyper OS 2.0 !
-   * */
     private fun setHyperBackground() {
         val contentView = findViewById<ViewGroup>(android.R.id.content)
 
@@ -344,14 +335,11 @@ open class OUOSettingActivity : BaseActivity() {
                 val isThemeLightMode = resources.getBoolean(R.bool.is_night_mode)
                 mBgEffectPainter.showRuntimeShader(hostInfo.application, mBgEffectView, binding.topAppBar, isThemeLightMode)
             }
-
             mHandler.post(runnableBgEffect)
         }
-
     }
 
     class SettingsFragmentNextStep(private val t: String) : PreferenceFragmentCompat() {
-
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             preferenceManager.createPreferenceScreen(requireContext()).apply {
                 getDynamicSwitchSettings().forEach { settingItem ->
@@ -370,7 +358,6 @@ open class OUOSettingActivity : BaseActivity() {
                         }
                         addPreference(preference)
                     }
-
                 }
 
                 getDynamicClickableSettings().forEach { settingItem ->
@@ -388,7 +375,6 @@ open class OUOSettingActivity : BaseActivity() {
                         }
                         addPreference(preference)
                     }
-
                 }
 
                 when (t) {
@@ -407,7 +393,6 @@ open class OUOSettingActivity : BaseActivity() {
                         addPreference(preference)
                     }
                 }
-
             }.also { preferenceScreen = it }
         }
 
@@ -459,25 +444,6 @@ open class OUOSettingActivity : BaseActivity() {
                     }
                 }
             }
-
-        }
-    }
-
-    companion object {
-        const val TARGET_FRAGMENT_KEY: String = "OUOSettingActivity.TARGET_FRAGMENT_KEY"
-        const val TARGET_FRAGMENT_ARGS_KEY: String = "OUOSettingActivity.TARGET_FRAGMENT_ARGS_KEY"
-
-        @JvmStatic
-        @JvmOverloads
-        fun createStartActivityForFragmentIntent(
-            context: Context,
-            fragmentClass: Class<out BaseSettingFragment>,
-            args: Bundle? = null
-        ): Intent {
-            val intent = Intent(context, OUOSettingActivity::class.java)
-            intent.putExtra(TARGET_FRAGMENT_KEY, fragmentClass.name)
-            intent.putExtra(TARGET_FRAGMENT_ARGS_KEY, args)
-            return intent
         }
     }
 }
