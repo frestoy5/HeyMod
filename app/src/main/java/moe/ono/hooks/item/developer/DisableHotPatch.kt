@@ -1,4 +1,4 @@
-package moe.ono.hooks.item.qfun
+package moe.ono.hooks.item.developer
 
 import moe.ono.hooks._base.BaseSwitchFunctionHookItem
 import moe.ono.hooks._core.annotation.HookItem
@@ -6,7 +6,7 @@ import moe.ono.reflex.MethodUtils
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "开发者选项/屏蔽热更新", description = "禁用宿主云控热补丁/热更新")
+@HookItem(path = "移植功能/开发者/屏蔽热更新", description = "禁用宿主云控热补丁/热更新")
 class DisableHotPatch : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

@@ -1,4 +1,4 @@
-package moe.ono.hooks.item.qfun
+package moe.ono.hooks.item.profile
 
 import de.robv.android.xposed.XposedBridge
 import moe.ono.hooks._base.BaseSwitchFunctionHookItem
@@ -7,7 +7,7 @@ import moe.ono.reflex.MethodUtils
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "资料卡/一键点赞", description = "一次性点赞至每天上限次数")
+@HookItem(path = "移植功能/资料卡/一键点赞", description = "一次性点赞至每天上限次数")
 class OneClickLike : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {
@@ -19,7 +19,7 @@ class OneClickLike : BaseSwitchFunctionHookItem() {
 
             hookBefore(m) { param ->
                 param.args[4] = 10
-                param.result = null // intercept the original call and handle it ourselves
+                param.result = null 
                 for (i in 0 until 5) {
                     XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args)
                 }

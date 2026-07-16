@@ -74,6 +74,25 @@ public class TargetManager {
                 findAndCache(bridge, cl, MethodMatcher.create().usingStrings("getDiscussionMemberShowName uin is null"), MethodCacheKey_getDiscussionMemberShowName, out);
                 findAndCache(bridge, cl, MethodMatcher.create().usingStrings("peerUid").usingStrings("panelCallback"), MethodCacheKey_ChatPanelBtn, out);
                 findAndCache(bridge, cl, MethodMatcher.create().usingStrings("JumpParser parser Exception =", "keyJumpParserUtilSceneErrorKey"), MethodCacheKey_JumpParser, out);
+                // === 移植功能 DexKit 搜索支持 ===
+                // 1. 找 屏蔽群待办 (troopToDo)
+                findAndCache(bridge, cl, MethodMatcher.create()
+                        .searchPackages("com.tencent.mobileqq.notification.modularize")
+                        .usingStrings("TianShuOfflineMsgCenter", "deal0x135Msg online:"), 
+                        moe.ono.constants.Constants.MethodCacheKey_qfun_troopToDo, out);
+
+                // 2. 找 移除转发数量限制的配置类 (ChatSelectorConfig)
+                findAndCacheClass(bridge, cl, ClassMatcher.create()
+                        .usingStrings("ChatSelectorConfig"),
+                        "", // 全局搜索
+                        moe.ono.constants.Constants.ClazzCacheKey_qfun_ChatSelectorConfig, out);
+
+                // 3. 找 移除回复自动艾特 (Reply Intent)
+                findAndCacheClass(bridge, cl, ClassMatcher.create()
+                        .addMethod(MethodMatcher.create().name("onDestroy"))
+                        .addMethod(MethodMatcher.create().returnType("java.util.Set")),
+                        "com.tencent.mobileqq.aio.input.reply",
+                        moe.ono.constants.Constants.ClazzCacheKey_qfun_ReplyIntentClass, out);
 
                 // Class
                 findAndCacheClass(bridge, cl,

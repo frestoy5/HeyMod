@@ -1,4 +1,4 @@
-package moe.ono.hooks.item.qfun
+package moe.ono.hooks.item.developer
 
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -10,11 +10,10 @@ import moe.ono.reflex.MethodUtils
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "开发者选项/显示文件下载次数", description = "群文件显示具体下载次数")
+@HookItem(path = "移植功能/开发者/显示文件下载次数", description = "群文件显示具体下载次数")
 class ShowDownloadTimes : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {
-            // Adapted minimal hook to adapter to show on UI layer.
             val adapterClass = Initiator.load("com.tencent.mobileqq.troop.data.TroopFileShowAdapter") ?: return
             val m = MethodUtils.create(adapterClass).methodName("getView").first()
             
@@ -31,7 +30,6 @@ class ShowDownloadTimes : BaseSwitchFunctionHookItem() {
                 descText?.let {
                     val originalText = it.text.toString()
                     if (!originalText.endsWith("次")) {
-                        // Very rough fallback extraction since full Protobuf SyncExtraInfo is complex without strict models.
                         val tagStr = it.tag.toString()
                         val regex = Regex("uint32_download_times=(\\d+)")
                         val match = regex.find(tagStr)

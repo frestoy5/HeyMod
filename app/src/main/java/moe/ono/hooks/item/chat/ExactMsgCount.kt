@@ -1,4 +1,4 @@
-package moe.ono.hooks.item.qfun
+package moe.ono.hooks.item.chat
 
 import moe.ono.hooks._base.BaseSwitchFunctionHookItem
 import moe.ono.hooks._core.annotation.HookItem
@@ -7,7 +7,7 @@ import moe.ono.reflex.MethodUtils
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "聊天与消息/显示具体消息数量", description = "主页聊天界面显示具体消息数量而非99+")
+@HookItem(path = "移植功能/聊天/显示具体消息数量", description = "主页聊天界面显示具体消息数量而非99+")
 class ExactMsgCount : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {
