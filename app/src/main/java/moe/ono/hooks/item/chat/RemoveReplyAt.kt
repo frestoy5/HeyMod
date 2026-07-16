@@ -6,7 +6,7 @@ import moe.ono.hooks._base.BaseSwitchFunctionHookItem
 import moe.ono.hooks._core.annotation.HookItem
 import moe.ono.util.Logger
 
-@HookItem(path = "移植功能/聊天/去除回复自动艾特", description = "通过注入回复行为源头类彻底拦截自动@")
+@HookItem(path = "移植功能/聊天/去除回复自动艾特", description = "硬核版：通过注入回复行为源头类彻底拦截自动@")
 class RemoveReplyAt : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {
@@ -24,15 +24,18 @@ class RemoveReplyAt : BaseSwitchFunctionHookItem() {
                                 val aioMsgItem = eventObj.javaClass.getMethod("getAioMsgItem").invoke(eventObj)
                                 val msgRecord = aioMsgItem.javaClass.getMethod("getMsgRecord").invoke(aioMsgItem) as com.tencent.qqnt.kernel.nativeinterface.MsgRecord
                                 
-                                val originalSender = msgRecord.senderUid
-                                msgRecord.senderUid = "" // 抹除发送者UID，阻止上游拼装@
+                                // 绕过 Kotlin val 限制，利用反射强制修改 senderUid 字段
+                                val senderUidField = msgRecord.javaClass.getDeclaredField("senderUid").apply { isAccessible = true }
+                                val originalSender = senderUidField.get(msgRecord) as? String ?: ""
+                                
+                                senderUidField.set(msgRecord, "") // 抹除发送者UID，阻止上游拼装@
                                 
                                 // 继续让他执行
                                 de.robv.android.xposed.XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args)
                                 param.result = null
                                 
                                 // 执行完恢复
-                                msgRecord.senderUid = originalSender
+                                senderUidField.set(msgRecord, originalSender)
                             }
                         } catch (e: Exception) {
                             Logger.w("RemoveReplyAt inner error", e)
