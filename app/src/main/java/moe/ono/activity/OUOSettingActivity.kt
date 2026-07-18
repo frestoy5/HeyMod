@@ -187,7 +187,7 @@ open class OUOSettingActivity : BaseActivity() {
             val screen = preferenceScreen
             val portFeaturePref = Preference(requireContext()).apply {
                 key = "移植功能"
-                title = "移植功能 (QFun)"
+                title = "移植功能 (致敬QF)"
                 summary = "从其他模块移植过来的功能合集"
                 isPersistent = false
             }
@@ -221,12 +221,12 @@ open class OUOSettingActivity : BaseActivity() {
         override fun onPreferenceTreeClick(preference: Preference): Boolean {
             val key = preference.key
             when (key) {
-                "telegram" -> {
-                    jump(requireContext(), "https://t.me/Zcraft")
+                "QQ" -> {
+                    jump(requireContext(), "https://qm.qq.com/q/2HcTZ7xoCk")
                     return super.onPreferenceTreeClick(preference)
                 }
-                "github" -> {
-                    jump(requireContext(), "https://github.com/CattaFish")
+                "Bilibili" -> {
+                    jump(requireContext(), "https://b23.tv/eTmTuqX")
                     return super.onPreferenceTreeClick(preference)
                 }
                 "build_time", "build_uuid", "version","prek_enable_log", "hook_priority","heymod" -> {
@@ -259,14 +259,14 @@ open class OUOSettingActivity : BaseActivity() {
         val id = item.itemId
         if (id == R.id.menu_remove_all_method_signature) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("确定重新适配宿主吗？")
-                .setMessage("这可能会花费一些时间。")
-                .setPositiveButton("确定") { _: DialogInterface?, _: Int ->
-                    Toasts.info(this, "重启QQ生效")
+                .setTitle("我要重新适配宿主！")
+                .setMessage("可能会花费一点点的时间")
+                .setPositiveButton("彳亍") { _: DialogInterface?, _: Int ->
+                    Toasts.info(this, "重启QQ即可重新适配宿主")
                     removeAllMethodSignature()
                     TargetManager.setIsNeedFindTarget(true)
                 }
-                .setNegativeButton("取消") { _: DialogInterface, _: Int -> }
+                .setNegativeButton("暂时不了") { _: DialogInterface, _: Int -> }
                 .show()
         } else {
             return super@OUOSettingActivity.onOptionsItemSelected(item)
