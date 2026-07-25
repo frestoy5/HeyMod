@@ -221,12 +221,12 @@ open class OUOSettingActivity : BaseActivity() {
         override fun onPreferenceTreeClick(preference: Preference): Boolean {
             val key = preference.key
             when (key) {
-                "Github" -> {
-                    jump(requireContext(), "https://qm.qq.com/q/2HcTZ7xoCk")
+                "github" -> {
+                    jump(requireContext(), "https://github.com/frestoy5")
                     return super.onPreferenceTreeClick(preference)
                 }
-                "Telegram" -> {
-                    jump(requireContext(), "https://b23.tv/eTmTuqX")
+                "telegram" -> {
+                    jump(requireContext(), "https://github.com/Cattafish")
                     return super.onPreferenceTreeClick(preference)
                 }
                 "build_time", "build_uuid", "version","prek_enable_log", "hook_priority","heymod" -> {
