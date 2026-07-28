@@ -13,22 +13,15 @@ import java.util.ArrayList
 class ImageAutoAddAiTag : BaseSwitchFunctionHookItem() {
 
     override fun entry(classLoader: ClassLoader) {
-        QQSendMsgListener.listeners.add(Function2 { param: XC_MethodHook.MethodHookParam, arrayList: ArrayList<MsgElement> ->
+        QQSendMsgListener.listeners.add { param: XC_MethodHook.MethodHookParam, arrayList: ArrayList<MsgElement> ->
             if (configIsEnable() && arrayList.size == 1) {
-                val msgElement = arrayList[0]
-                msgElement.picElement?.let { picElement ->
-                    picElement.picSubType = 14
-                    // templateID 可能不存在，尝试使用反射或检查正确字段名
-                    try {
-                        val field = picElement.javaClass.getDeclaredField("templateID")
-                        field.isAccessible = true
-                        field.setInt(picElement, 11)
-                    } catch (e: Exception) {
-                        // 如果字段不存在，忽略
-                    }
+                arrayList[0].picElement?.apply {
+                    picSubType = 14
+                    // 如果 templateID 字段存在，取消注释下面这行
+                    // templateID = 11
                 }
             }
             Unit
-        })
+        }
     }
 }
