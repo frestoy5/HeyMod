@@ -16,7 +16,7 @@ import org.json.JSONObject
     path = "聊天与消息/文本转自定义文字接龙",
     description = "自动将输入框发送的文本转换为美丽的接龙"
 )
-class TextToCustomElementConverter : qqjialongtag() {
+class QqJiaLongTag : BaseSwitchFunctionHookItem() {
 
     override fun entry(classLoader: ClassLoader) {
         QQSendMsgListener.listeners.add { param, elems ->
