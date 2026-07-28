@@ -10,7 +10,7 @@ import moe.ono.hooks._core.annotation.HookItem
 import moe.ono.reflex.ClassUtils
 import moe.ono.reflex.FieldUtils
 
-@HookItem(path = "净化/去除禁言前端遮罩", description = "去除禁言前端遮罩(假禁言)")
+@HookItem(path = "娱乐功能/去除禁言前端遮罩", description = "去除禁言前端遮罩(假禁言)")
 class BypassGroupShut : BaseSwitchFunctionHookItem() {
 
     override fun entry(classLoader: ClassLoader) {
