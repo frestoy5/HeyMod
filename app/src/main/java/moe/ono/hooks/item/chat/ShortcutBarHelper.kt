@@ -35,7 +35,7 @@ class ShortcutBarHelper : BaseClickableFunctionHookItem() {
         private const val BIZ_ID = "102820500"
         private const val BIZ_KEY = "FOcBaDadQ"
         private const val ACTION_TYPE = 6
-        private const val SOURCE = "Chiya"
+        private const val SOURCE = "TeaTea"
     }
 
     override fun entry(classLoader: ClassLoader) {
