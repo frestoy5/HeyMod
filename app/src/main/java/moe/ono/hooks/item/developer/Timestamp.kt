@@ -1,4 +1,4 @@
-package moe.ono.hooks.item.chat
+package moe.ono.hooks.item.developer
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -19,7 +19,6 @@ import moe.ono.hooks._core.factory.HookItemFactory.getItem
 import moe.ono.hooks.base.util.Toasts
 import moe.ono.loader.hookapi.IShortcutMenu
 import moe.ono.ui.CommonContextWrapper
-import moe.ono.util.Logger
 import moe.ono.util.SyncUtils
 import java.text.SimpleDateFormat
 import java.util.*
@@ -205,7 +204,7 @@ class TimestampToolHelper : BaseClickableFunctionHookItem() {
                 topMargin = (16 * resources.displayMetrics.density).toInt()
             }
             setOnClickListener {
-                builder.build().dismiss()
+                builder.create().dismiss()
                 showMainDialog(context)
             }
         }
