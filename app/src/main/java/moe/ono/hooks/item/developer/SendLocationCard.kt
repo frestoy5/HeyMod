@@ -7,9 +7,11 @@ import android.os.Looper
 import com.lxj.xpopup.XPopup
 import com.lxj.xpopup.interfaces.OnInputConfirmListener
 import moe.ono.creator.PacketHelperDialog
-import moe.ono.hooks._base.BaseSwitchFunctionHookItem
+import moe.ono.hooks._base.BaseClickableFunctionHookItem
 import moe.ono.hooks._core.annotation.HookItem
+import moe.ono.hooks._core.factory.HookItemFactory.getItem
 import moe.ono.hooks.base.util.Toasts
+import moe.ono.hooks.item.chat.BottomShortcutMenu
 import moe.ono.loader.hookapi.IShortcutMenu
 import moe.ono.ui.CommonContextWrapper
 import moe.ono.util.SyncUtils
@@ -19,26 +21,42 @@ import java.lang.reflect.Method
 @SuppressLint("DiscouragedApi")
 @HookItem(
     path = "开发者选项/发送位置卡片",
-    description = "发送位置卡片消息，开启后会出现在快捷菜单中"
+    description = "发送位置卡片消息，开启后会出现在快捷菜单中\n* 点击打开工具"
 )
-class SendLocationCard : BaseSwitchFunctionHookItem(), IShortcutMenu {
+class SendLocationCard : BaseClickableFunctionHookItem() {
 
-    override fun isAdd(): Boolean {
-        // 当开发者选项中的开关开启时，才将该项添加到快捷菜单
-        return configIsEnable()
+    override fun entry(classLoader: ClassLoader) {
+        BottomShortcutMenu.menus.add(object : IShortcutMenu {
+            override fun isAdd(): Boolean {
+                return getItem(SendLocationCard::class.java).isEnabled
+            }
+
+            override val menuName: String
+                get() = "发送位置卡片"
+
+            override fun clickHandle(context: Context) {
+                showMainDialog(context)
+            }
+        })
     }
 
-    override val menuName: String
-        get() = "发送位置卡片"
+    override fun onClick(context: Context?) {
+        context?.let { showMainDialog(it) }
+    }
 
-    override fun clickHandle(context: Context) {
-        if (!configIsEnable()) {
-            Toasts.error(context, "发送位置卡片功能未启用")
+    override fun alwaysRun(): Boolean {
+        return true
+    }
+
+    private fun showMainDialog(context: Context) {
+        if (!getItem(SendLocationCard::class.java).isEnabled) {
+            Toasts.error(context, "发送位置卡片功能未启用，请在开发者选项中开启")
             return
         }
 
-        // 创建输入框弹窗，获取位置标题和位置简介
         val fixContext = CommonContextWrapper.createAppCompatContext(context)
+
+        // 创建输入框弹窗，获取位置标题
         XPopup.Builder(fixContext)
             .asInputConfirm(
                 "发送位置卡片",
@@ -99,7 +117,7 @@ class SendLocationCard : BaseSwitchFunctionHookItem(), IShortcutMenu {
                                             try {
                                                 // 显示 PacketHelper 对话框
                                                 PacketHelperDialog.createView(null, context, locationCardTemplate)
-                                                
+
                                                 // 使用反射调用 setSendTypeToArk 方法
                                                 try {
                                                     val setSendTypeMethod: Method = PacketHelperDialog::class.java.getDeclaredMethod("setSendTypeToArk")
@@ -107,7 +125,7 @@ class SendLocationCard : BaseSwitchFunctionHookItem(), IShortcutMenu {
                                                 } catch (e: Exception) {
                                                     // 如果方法不存在，忽略
                                                 }
-                                                
+
                                                 // 使用反射调用 performAutoSend 方法
                                                 Handler(Looper.getMainLooper()).postDelayed({
                                                     try {
@@ -129,9 +147,5 @@ class SendLocationCard : BaseSwitchFunctionHookItem(), IShortcutMenu {
                 }
             )
             .show()
-    }
-
-    override fun entry(classLoader: ClassLoader) {
-        // 点击类/菜单类功能无需实现具体的hook逻辑
     }
 }
