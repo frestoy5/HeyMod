@@ -10,8 +10,9 @@ plugins {
     alias(libs.plugins.protobuf)
     alias(libs.plugins.serialization)
     alias(libs.plugins.android.application)
-    id("com.google.devtools.ksp") version "2.0.20-1.0.25"
+    id("com.google.devtools.ksp") version "2.2.21-2.0.5"
     alias(libs.plugins.jetbrains.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -69,6 +70,7 @@ android {
     buildFeatures {
         buildConfig = true
         viewBinding = true
+        compose = true
     }
 
     compileOptions {
@@ -157,7 +159,7 @@ android.applicationVariants.all {
         if (this is com.android.build.gradle.internal.api.ApkVariantOutputImpl) {
             val config = project.android.defaultConfig
             val versionName = config.versionName
-            this.outputFileName = "HeyMod-RELEASE-${versionName}.apk"
+            this.outputFileName = "野生猫娘奶-RELEASE-${versionName}.apk"
         }
     }
 }
@@ -224,6 +226,15 @@ dependencies {
     implementation(libs.blurview)
 
     implementation(libs.hutool.core)
+
+    implementation(platform(libs.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.backdrop)
+    implementation(libs.backdrop.capsule)
 
     implementation(libs.nanohttpd)
 
