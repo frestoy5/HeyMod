@@ -15,6 +15,12 @@
         <activity
             android:name=".activity.OUOSettingActivity"
             android:exported="false" />
+        <!-- SAF 中转页：由宿主进程显式拉起，必须 exported 才能跨应用启动 -->
+        <activity
+            android:name=".activity.ShadowSafTransientActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".activity.MainActivity"
             android:exported="true"
