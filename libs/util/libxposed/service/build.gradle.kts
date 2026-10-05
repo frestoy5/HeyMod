@@ -1,7 +1,28 @@
+import org.gradle.api.tasks.compile.JavaCompile
+
 plugins {
     id("com.android.library")
     id("com.android.base")
     kotlin("android")
+}
+
+// aidl.exe 会在生成的 .java 头部注释里写入完整命令行（含 aidl 源码目录绝对路径）。
+// 当仓库路径包含 "\util" 这类片段时，JLS §3.3 的 Unicode 转义预处理会在注释里
+// 命中 "\u" 并报 "illegal unicode escape"，导致 javac 直接编译失败。
+// 这里在 javac 执行前把这段自动生成的头注释剥掉（对 javac 而言注释内容无意义）。
+tasks.withType<JavaCompile>().configureEach {
+    doFirst {
+        val generatedRoot = project.layout.buildDirectory.dir("generated").get().asFile
+        if (generatedRoot.isDirectory) {
+            generatedRoot.walkTopDown()
+                .filter { it.isFile && it.extension == "java" && it.path.contains("aidl_source_output_dir") }
+                .forEach { file ->
+                    val original = file.readText(Charsets.UTF_8)
+                    val stripped = original.replace(Regex("(?s)/\\*.*?DO NOT MODIFY\\..*?\\*/\\s*"), "")
+                    if (stripped != original) file.writeText(stripped, Charsets.UTF_8)
+                }
+        }
+    }
 }
 
 private fun findBuildToolsVersion(): String {
