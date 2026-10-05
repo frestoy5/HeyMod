@@ -97,6 +97,12 @@ android {
             "--package-id", "0x54"
         )
     }
+
+    // AGP 8.7.2 内置 lint 与 lifecycle 2.9.4 的 Kotlin 分析型检测器不兼容
+    // （KaCallableMemberCall 崩溃，属上游 bug），release 构建先跳过 lintVital
+    lint {
+        checkReleaseBuilds = false
+    }
 }
 
 fun String.capitalizeUS() = replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
