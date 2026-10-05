@@ -7,7 +7,7 @@ import moe.ono.util.Initiator
 import moe.ono.util.Logger
 import moe.ono.util.SyncUtils
 
-@HookItem(path = "移植功能/开发者/平板模式", description = "让QQ将当前设备识别为平板")
+@HookItem(path = "开发者选项/平板模式", description = "让QQ将当前设备识别为平板")
 class TabletMode : BaseSwitchFunctionHookItem() {
     override fun targetProcess(): Int {
         return SyncUtils.PROC_MAIN or SyncUtils.PROC_MSF

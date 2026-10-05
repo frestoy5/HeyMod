@@ -42,7 +42,7 @@ import moe.ono.util.SyncUtils;
 
 /* JADX INFO: compiled from: VoicePanelEntry.kt */
 /* JADX INFO: loaded from: classes2.dex */
-@HookItem(description = "长按输入栏「语音」按钮，发送本地 .slk 或音频文件（MP3/WAV/OGG 等自动转换）", path = "移植功能/聊天/语音面板")
+@HookItem(description = "长按输入栏「语音」按钮，发送本地 .slk 或音频文件（MP3/WAV/OGG 等自动转换）awa", path = "聊天与消息/语音面板")
 @SuppressLint({"DiscouragedApi"})
 public final class VoicePanelEntry extends BaseClickableFunctionHookItem implements OnMenuBuilder {
     private final String[] targetTypes = {"com.tencent.mobileqq.aio.msglist.holder.component.ptt.AIOPttContentComponent"};

@@ -9,7 +9,7 @@ import moe.ono.util.HostInfo
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "移植功能/聊天/移除转发数量限制", description = "硬核版：解除转发联系人时最多选择9人的限制")
+@HookItem(path = "聊天与消息/移除转发数量限制", description = "硬核版：解除转发联系人时最多选择9人的限制")
 class RemoveForwardLimit : BaseSwitchFunctionHookItem() {
     class FakeMap : LinkedHashMap<Any, Any>() {
         override val size: Int get() = if (super.size == 9) 8 else super.size

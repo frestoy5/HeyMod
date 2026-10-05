@@ -10,7 +10,7 @@ import moe.ono.bridge.ntapi.MsgServiceHelper
 import moe.ono.util.AppRuntimeHelper
 import java.lang.reflect.Method
 
-@HookItem(path = "移植功能/聊天/移除表情回应提示", description = "硬核拦截：彻底移除所有表情回应的灰字提示")
+@HookItem(path = "优化与修复/移除表情回应提示", description = "硬核拦截：彻底移除所有表情回应的灰字提示")
 class RemoveEmoReplyTip : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

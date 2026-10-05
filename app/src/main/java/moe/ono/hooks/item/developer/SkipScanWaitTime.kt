@@ -10,7 +10,7 @@ import moe.ono.util.Initiator
 import moe.ono.util.Logger
 import moe.ono.util.SyncUtils
 
-@HookItem(path = "移植功能/开发者/跳过扫码确认等待时间", description = "可忽略倒计时，直接点击确认即可")
+@HookItem(path = "开发者选项/跳过扫码确认等待时间", description = "可忽略倒计时，直接点击确认即可")
 class SkipScanWaitTime : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

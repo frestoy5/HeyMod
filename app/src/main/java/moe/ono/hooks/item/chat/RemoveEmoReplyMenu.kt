@@ -7,7 +7,7 @@ import moe.ono.util.HostInfo
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "移植功能/聊天/移除表情回应", description = "移除长按出现的表情回应菜单以及消息下方表情回应")
+@HookItem(path = "优化与修复/移除表情回应", description = "移除长按出现的表情回应菜单以及消息下方表情回应")
 class RemoveEmoReplyMenu : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

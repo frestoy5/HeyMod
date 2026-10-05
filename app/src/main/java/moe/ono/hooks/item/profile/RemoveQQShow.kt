@@ -8,7 +8,7 @@ import moe.ono.util.Initiator
 import moe.ono.util.Logger
 import moe.ono.util.QAppUtils
 
-@HookItem(path = "移植功能/资料卡/屏蔽QQ秀", description = "屏蔽新版QQ秀头像")
+@HookItem(path = "资料卡/屏蔽QQ秀", description = "屏蔽新版QQ秀头像")
 class RemoveQQShow : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         if (HostInfo.getVersionCode32() < 11820) return

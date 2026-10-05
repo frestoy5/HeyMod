@@ -34,7 +34,7 @@ import java.lang.reflect.Method
  * 用 BackDrop(液态玻璃) 导航栏替换原生实现。
  */
 @HookItem(
-    path = "移植功能/开发者/液态玻璃导航栏",
+    path = "开发者选项/液态玻璃导航栏",
     description = "用 Compose 液态玻璃导航栏替换 QQ 原生底部导航栏\n* 需要重启 QQ 生效"
 )
 class LiquidGlassTabBar : BaseSwitchFunctionHookItem() {

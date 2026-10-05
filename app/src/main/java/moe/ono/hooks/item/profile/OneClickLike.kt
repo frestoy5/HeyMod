@@ -7,7 +7,7 @@ import moe.ono.reflex.MethodUtils
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "移植功能/资料卡/一键点赞", description = "一次性点赞至每天上限次数")
+@HookItem(path = "资料卡/一键点赞", description = "一次性点赞至每天上限次数")
 class OneClickLike : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

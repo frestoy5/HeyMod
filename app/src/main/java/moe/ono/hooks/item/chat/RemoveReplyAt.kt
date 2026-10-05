@@ -6,7 +6,7 @@ import moe.ono.hooks._base.BaseSwitchFunctionHookItem
 import moe.ono.hooks._core.annotation.HookItem
 import moe.ono.util.Logger
 
-@HookItem(path = "移植功能/聊天/去除回复自动艾特", description = "硬核版：通过注入回复行为源头类彻底拦截自动@")
+@HookItem(path = "聊天与消息/去除回复自动艾特", description = "硬核版：通过注入回复行为源头类彻底拦截自动@")
 class RemoveReplyAt : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

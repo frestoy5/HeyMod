@@ -8,7 +8,7 @@ import moe.ono.util.HostInfo
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "移植功能/开发者/下载重定向", description = "重定向下载路径到Download/QQ(TIM)")
+@HookItem(path = "开发者选项/下载重定向", description = "重定向下载路径到Download/QQ(TIM)")
 class DownloadRedirect : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

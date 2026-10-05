@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 
 @SuppressLint("DiscouragedApi")
-@HookItem(path = "开发者选项/???", description = "没事别开")
+@HookItem(path = "开发者选项/???", description = "不知道是什么东西ONO作者留的")
 class QSignHook : BaseSwitchFunctionHookItem() {
     companion object {
         val lastResult: ConcurrentHashMap<String, String> = ConcurrentHashMap()

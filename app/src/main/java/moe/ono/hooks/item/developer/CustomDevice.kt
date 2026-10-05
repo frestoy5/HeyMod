@@ -13,7 +13,7 @@ import moe.ono.reflex.MethodUtils
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "移植功能/开发者/伪装设备在线状态", description = "点击设置机型，可用于设置在线状态机型（包含文字可能无效）")
+@HookItem(path = "开发者选项/伪装设备在线状态", description = "点击设置机型，可用于设置在线状态机型（包含文字可能无效）")
 class CustomDevice : BaseClickableFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

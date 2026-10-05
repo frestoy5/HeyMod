@@ -6,7 +6,7 @@ import moe.ono.hooks._core.annotation.HookItem
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "移植功能/开发者/解除扫码限制", description = "解除长按识别或从相册中扫描二维码时的风险检查")
+@HookItem(path = "开发者选项/解除扫码限制", description = "解除长按识别或从相册中扫描二维码时的风险检查")
 class RemoveQrCodeCheck : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

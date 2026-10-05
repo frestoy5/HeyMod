@@ -18,7 +18,7 @@ import moe.ono.util.Initiator
 import moe.ono.util.Logger
 import java.net.URI
 
-@HookItem(path = "移植功能/群聊/屏蔽艾特全体", description = "硬核版：屏蔽艾特全体和群待办，点击选择不屏蔽的群聊")
+@HookItem(path = "优化与修复/屏蔽艾特全体", description = "硬核版：屏蔽艾特全体和群待办，点击选择不屏蔽的群聊")
 class AntiAtAll : BaseClickableFunctionHookItem() {
 
     override fun entry(classLoader: ClassLoader) {

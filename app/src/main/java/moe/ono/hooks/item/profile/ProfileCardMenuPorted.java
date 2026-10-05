@@ -42,7 +42,7 @@ import org.json.JSONObject;
 
 /* JADX INFO: compiled from: ProfileCardMenu.kt */
 /* JADX INFO: loaded from: classes2.dex */
-@HookItem(description = "长按别人资料卡主页上的设置按钮呼出菜单", path = "移植功能/资料卡/我要更多的信息")
+@HookItem(description = "长按别人资料卡主页上的设置按钮呼出菜单，来源于awa", path = "资料卡/我要更多的信息2")
 @SuppressLint({"DiscouragedApi"})
 public final class ProfileCardMenuPorted extends BaseSwitchFunctionHookItem {
     static String QQ;
