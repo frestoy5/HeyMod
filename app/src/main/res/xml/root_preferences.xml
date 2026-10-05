@@ -75,9 +75,9 @@
         android:key="about_category"
         android:title="关于">
         <Preference
-            android:title="Heymod"
+            android:title="野生猫娘奶"
             app:key="heymod"
-            app:summary="Heymod" />
+            app:summary="野生猫娘奶" />
         <Preference
             android:title="版本"
             app:key="version"

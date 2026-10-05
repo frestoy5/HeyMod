@@ -49,7 +49,7 @@ class QSettingsManager : ApiHookItem() {
          * 注册一个设置页入口。
          * @param title 显示的标题
          * @param icon 传resId
-         * @param groupTitle 分组标题（默认 "Heymod"），相同标题的入口会合并为一组
+         * @param groupTitle 分组标题（默认 "野生猫娘奶"），相同标题的入口会合并为一组
          * @param onClick 点击回调，参数为当前 Context
          */
         @JvmStatic
@@ -57,7 +57,7 @@ class QSettingsManager : ApiHookItem() {
         fun register(
             title: String,
             icon: Int = moe.ono.R.drawable.ic_ouo,
-            groupTitle: String = "HeyMod",
+            groupTitle: String = "野生猫娘奶",
             onClick: (Context) -> Unit
         ) {
             entries.add(SettingEntry(title, icon, groupTitle, onClick))

@@ -16,7 +16,7 @@ import java.lang.reflect.Method
 class PopupMenuDialogInjector : ApiHookItem() {
 
     private val menuId = 199299
-    private val menuTitle = "HeyMod"
+    private val menuTitle = "野生猫娘奶"
     private val menuSubtitle = "设置"
 
     override fun entry(classLoader: ClassLoader) {
@@ -86,7 +86,7 @@ class PopupMenuDialogInjector : ApiHookItem() {
                                     val intent = Intent(activity, OUOSettingActivity::class.java)
                                     activity.startActivity(intent)
                                 }
-                                Logger.d("PopupMenuDialogInjector", "启动 ONO 设置页面")
+                                Logger.d("PopupMenuDialogInjector", "启动 野生猫娘奶 设置页面")
                             } else {
                                 Logger.e("PopupMenuDialogInjector", "获取 Activity 失败")
                             }

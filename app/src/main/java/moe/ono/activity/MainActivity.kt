@@ -133,12 +133,12 @@ class MainActivity : AppCompatTransferActivity() {
         val isNeko = prefs.getBoolean(PREF_NEKO_MODE, true)
         
         if (isNeko) {
-            binding.topAppBar.title = "喵~ HeyMod"
+            binding.topAppBar.title = "喵~ 野生猫娘奶"
             binding.topAppBar.subtitle = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) 喵"
             binding.buildUUID.text = BuildConfig.BUILD_UUID
             binding.buildTime.text = "${convertTimestampToDate(BuildConfig.BUILD_TIMESTAMP)} 喵"
         } else {
-            binding.topAppBar.title = "HeyMod"
+            binding.topAppBar.title = "野生猫娘奶"
             binding.topAppBar.subtitle = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
             binding.buildUUID.text = BuildConfig.BUILD_UUID
             binding.buildTime.text = convertTimestampToDate(BuildConfig.BUILD_TIMESTAMP)
@@ -524,7 +524,7 @@ class MainActivity : AppCompatTransferActivity() {
             }
             R.id.menu_main_about -> {
                 MaterialAlertDialogBuilder(this)
-                    .setTitle("HeyMod")
+                    .setTitle("野生猫娘奶")
                     .setMessage("一个 QQ 功能增强模块\nB站：https://b23.tv/CSMv35o")
                     .show()
                 true

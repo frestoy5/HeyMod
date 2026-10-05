@@ -1,5 +1,5 @@
 <div align="center">
-    <h1> HeyMod </h1>
+    <h1> 野生猫娘奶 </h1>
 
 QQ, Now with Zako miao
 </div>
@@ -10,7 +10,7 @@ QQ, Now with Zako miao
 -------
 
 # How To Use / 说明
-在`Xposed 框架`中激活本模块后，在 QQ 自带设置中点击 `HeyMod` 即可进入设置页面
+在`Xposed 框架`中激活本模块后，在 QQ 自带设置中点击 `野生猫娘奶` 即可进入设置页面
 
 - Android >= `10.0`
 - QQ >= `9.0.71` （仅适配 QQNT，短期内不会适配 TIM）

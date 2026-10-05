@@ -12,7 +12,7 @@ import moe.ono.util.Logger
 @HookItem(path= "设置模块入口")
 class QSettingsInjector : ApiHookItem(){
     override fun entry(classLoader: ClassLoader) {
-        QSettingsManager.register(title = "HeyMod", icon = R.drawable.ic_heymod, groupTitle = ""){ ctx ->
+        QSettingsManager.register(title = "野生猫娘奶", icon = R.drawable.ic_heymod, groupTitle = ""){ ctx ->
             val activity = ContextUtils.getCurrentActivity()
             if (activity == null) {
                 Logger.e("QSettingsInjector", "无法获取当前 Activity，无法打开设置页")
