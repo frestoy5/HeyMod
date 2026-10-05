@@ -180,19 +180,6 @@ open class OUOSettingActivity : BaseActivity() {
     class SettingsFragment : PreferenceFragmentCompat() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.root_preferences, rootKey)
-            
-            // ========================================================
-            // 【核心修复】：在这里动态强行插入“移植功能”入口到设置主界面！
-            // ========================================================
-            val screen = preferenceScreen
-            val portFeaturePref = Preference(requireContext()).apply {
-                key = "移植功能"
-                title = "移植功能 (致敬QF)"
-                summary = "从其他模块移植过来的功能合集"
-                isPersistent = false
-            }
-            screen.addPreference(portFeaturePref)
-            // ========================================================
 
             val version = findPreference<Preference>("version")
             val buildTime = findPreference<Preference>("build_time")

@@ -74,7 +74,6 @@ public class TargetManager {
                 findAndCache(bridge, cl, MethodMatcher.create().usingStrings("getDiscussionMemberShowName uin is null"), MethodCacheKey_getDiscussionMemberShowName, out);
                 findAndCache(bridge, cl, MethodMatcher.create().usingStrings("peerUid").usingStrings("panelCallback"), MethodCacheKey_ChatPanelBtn, out);
                 findAndCache(bridge, cl, MethodMatcher.create().usingStrings("JumpParser parser Exception =", "keyJumpParserUtilSceneErrorKey"), MethodCacheKey_JumpParser, out);
-                // === 移植功能 DexKit 搜索支持 ===
                 // 1. 找 屏蔽群待办 (troopToDo) 
                 // 特征字符串足够唯一，直接全局搜索即可
                 findAndCache(bridge, cl, MethodMatcher.create()

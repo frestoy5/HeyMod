@@ -10,7 +10,7 @@ import moe.ono.reflex.MethodUtils
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 
-@HookItem(path = "移植功能/开发者/显示文件下载次数", description = "群文件显示具体下载次数")
+@HookItem(path = "开发者选项/显示文件下载次数", description = "群文件显示具体下载次数")
 class ShowDownloadTimes : BaseSwitchFunctionHookItem() {
     override fun entry(classLoader: ClassLoader) {
         try {

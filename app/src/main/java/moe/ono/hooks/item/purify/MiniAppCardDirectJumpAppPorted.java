@@ -35,7 +35,7 @@ import org.json.JSONObject;
 
 /* JADX INFO: compiled from: MiniAppCardDirectJumpAppPorted.kt */
 /* JADX INFO: loaded from: classes2.dex */
-@HookItem(description = "在点击小程序卡后直接跳转对应的 APP 而不是小程序\n* 点击进行配置\n* 配置添加弹窗有一个哔哩哔哩预设", path = "移植功能/聊天/小程序卡直接跳转 APP")
+@HookItem(description = "在点击小程序卡后直接跳转对应的 APP 而不是小程序，来源于awa\n* 点击进行配置\n* 配置添加弹窗有一个哔哩哔哩预设", path = "聊天与消息/小程序卡直接跳转 APP2")
 public final class MiniAppCardDirectJumpAppPorted extends BaseClickableFunctionHookItem {
     public static final Companion Companion = new Companion(null);
     private boolean isAdded;
