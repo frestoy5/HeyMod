@@ -94,6 +94,14 @@ public class TargetManager {
                         "com.tencent.mobileqq.aio.input.reply",
                         moe.ono.constants.Constants.ClazzCacheKey_qfun_ReplyIntentClass, out);
 
+                // 4. 找 液态玻璃导航栏 需要的两个方法
+                findAndCache(bridge, cl, MethodMatcher.create().usingStrings("needShowTabHostDivider"),
+                        "com.tencent.mobileqq.utils",
+                        moe.ono.constants.Constants.MethodCacheKey_qfun_needShowTabHostDivider, out);
+                findAndCache(bridge, cl, MethodMatcher.create().usingStrings("initTabLayoutSwitch"),
+                        "com.tencent.mobileqq.util",
+                        moe.ono.constants.Constants.MethodCacheKey_qfun_initTabLayoutSwitch, out);
+
                 // Class
                 findAndCacheClass(bridge, cl,
                         ClassMatcher.create().usingStrings("QQCustomMenuItem{title="),
@@ -113,6 +121,22 @@ public class TargetManager {
     private static void findAndCache(DexKitBridge bridge, ClassLoader cl, MethodMatcher matcher, String key, StringBuilder log) {
         try {
             MethodData md = bridge.findMethod(FindMethod.create().matcher(matcher)).single();
+            Method m = md.getMethodInstance(cl);
+            String sig = m.getDeclaringClass().getName() + "#" + m.getName();
+            cPutString(key, sig);
+            log.append("\n").append(key).append("-> ").append(sig);
+        } catch (Throwable t) {
+            Logger.e(key, t);
+        }
+    }
+
+    private static void findAndCache(DexKitBridge bridge, ClassLoader cl, MethodMatcher matcher, String pkg, String key, StringBuilder log) {
+        try {
+            MethodData md = bridge.findMethod(FindMethod.create().searchPackages(pkg).matcher(matcher)).firstOrNull();
+            if (md == null) {
+                Logger.e(key + " -> not found in " + pkg);
+                return;
+            }
             Method m = md.getMethodInstance(cl);
             String sig = m.getDeclaringClass().getName() + "#" + m.getName();
             cPutString(key, sig);

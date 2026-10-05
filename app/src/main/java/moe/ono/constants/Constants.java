@@ -27,6 +27,8 @@ public class Constants {
     public static final String PrekSendFakeFile = "setting_switch_value_send_fake_file";
     public static final String PrekHoldRevokeMsg = "setting_switch_value_聊天与消息/防撤回";
     public static final String MethodCacheKey_qfun_troopToDo = "method_qfun_troopToDo";
+    public static final String MethodCacheKey_qfun_needShowTabHostDivider = "method_qfun_needShowTabHostDivider";
+    public static final String MethodCacheKey_qfun_initTabLayoutSwitch = "method_qfun_initTabLayoutSwitch";
     public static final String ClazzCacheKey_qfun_ChatSelectorConfig = "clazz_qfun_ChatSelectorConfig";
     public static final String ClazzCacheKey_qfun_ReplyIntentClass = "clazz_qfun_ReplyIntentClass";
 }

@@ -3,6 +3,8 @@ package moe.ono.hooks._base;
 import android.content.Context;
 
 import de.robv.android.xposed.XC_MethodHook;
+import moe.ono.config.ConfigManager;
+import moe.ono.constants.Constants;
 import moe.ono.util.SyncUtils;
 
 public abstract class BaseClickableFunctionHookItem extends BaseHookItem {
@@ -48,6 +50,20 @@ public abstract class BaseClickableFunctionHookItem extends BaseHookItem {
     }
 
     public void onClick(Context context) {
+    }
+
+    /**
+     * 读取该功能在配置中的开关状态（与 HookItemLoader 的判定保持一致）
+     */
+    public final boolean configIsEnable() {
+        return ConfigManager.dGetBoolean(Constants.PrekClickableXXX + getPath());
+    }
+
+    /**
+     * 写入该功能在配置中的开关状态
+     */
+    public final void configSetEnable(boolean enable) {
+        ConfigManager.dPutBoolean(Constants.PrekClickableXXX + getPath(), enable);
     }
 
 }

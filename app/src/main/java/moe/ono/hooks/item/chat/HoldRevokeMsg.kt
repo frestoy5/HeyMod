@@ -244,6 +244,15 @@ class HoldRevokeMsg : BaseSwitchFunctionHookItem() {
 
 
     /**
+     * 判断该会话下此 seq 的消息是否已记录为撤回
+     */
+    fun isAlreadyRevoked(peerUid: String, msgSeq: Int): Boolean {
+        val seqUidList = retractMessageMap[peerUid] ?: return false
+        val seq = msgSeq.toString()
+        return seqUidList.any { it.split(":")[0] == seq }
+    }
+
+    /**
      * 写入本地撤回记录
      */
     fun writeAndRefresh(peerUid: String, msgSeq: Int, uid: String) {

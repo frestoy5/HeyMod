@@ -111,6 +111,8 @@ public class PacketHelperDialog extends BottomPopupView {
     public static EditText etHint;
     public static EditText etNickname;
     private static String preContent;
+    /** 非空时表示本次发包窗口以「原始 cmd + body」模式打开 */
+    private static String preRawCmd;
     private static Dialog elem_dialog = null;
     private static View decorView;
     private boolean isUpdatingText = false;  // 标志位，用于防止死循环
@@ -139,6 +141,7 @@ public class PacketHelperDialog extends BottomPopupView {
 
     public static void createView(Activity activity, Context context, String content) {
         preContent = content;
+        preRawCmd = null;
         Context fixContext = CommonContextWrapper.createAppCompatContext(context);
         XPopup.Builder NewPop = new XPopup.Builder(fixContext).moveUpToKeyboard(true).isDestroyOnDismiss(true);
         NewPop.maxHeight((int) (XPopupUtils.getScreenHeight(context) * .7f));
@@ -154,6 +157,18 @@ public class PacketHelperDialog extends BottomPopupView {
 
         BasePopupView popupView = NewPop.asCustom(new PacketHelperDialog(fixContext));
         popupView.show();
+    }
+
+    /**
+     * 以「原始 cmd + protobuf JSON body」模式打开发包窗口，点击发送时按 cmd 直接下发。
+     *
+     * @param context 上下文
+     * @param cmd     如 OidbSvcTrpcTcp.0x9777_1
+     * @param content protobuf JSON
+     */
+    public static void createRawView(Context context, String cmd, String content) {
+        createView(null, context, content);
+        preRawCmd = cmd;
     }
 
     @SuppressLint("SetTextI18n")
@@ -306,6 +321,20 @@ public class PacketHelperDialog extends BottomPopupView {
 
                 if (text.isEmpty()){
                     Toasts.info(getContext(), "你什么都没输入呢");
+                    return;
+                }
+
+                // 原始 cmd 发包模式
+                if (preRawCmd != null) {
+                    String rawCmd = preRawCmd;
+                    preRawCmd = null;
+                    try {
+                        QPacketHelperKt.sendPacket(rawCmd, text);
+                        Toasts.success(getContext(), "已发送 " + rawCmd);
+                    } catch (Exception e) {
+                        Logger.e(e);
+                        Toasts.error(getContext(), "发送失败: " + e.getMessage());
+                    }
                     return;
                 }
 
