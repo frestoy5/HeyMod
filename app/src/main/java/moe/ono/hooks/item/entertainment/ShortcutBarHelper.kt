@@ -159,7 +159,7 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
                 .putString(KEY_WISHING, wishing)
                 .apply()
 
-            Toasts.success(fixContext, "节日红包已保存！")
+            Toasts.success(fixContext, "节日红包参数已保存！")
             d.dismiss()
         }
         builder.show()
