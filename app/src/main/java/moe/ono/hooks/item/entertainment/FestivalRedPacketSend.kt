@@ -9,7 +9,6 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import de.robv.android.xposed.XposedHelpers
 import moe.ono.config.ConfigManager
 import moe.ono.constants.Constants
 import moe.ono.hooks._base.BaseClickableFunctionHookItem
@@ -22,6 +21,9 @@ import moe.ono.ui.CommonContextWrapper
 import moe.ono.util.Initiator
 import moe.ono.util.Logger
 import moe.ono.util.SyncUtils
+import java.lang.reflect.Method
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 节日红包发送, 移植自 qq_hook_festival.js
@@ -66,7 +68,18 @@ class FestivalRedPacketSend : BaseClickableFunctionHookItem() {
         private const val KEY_TOTAL_NUM = "total_num"
         private const val KEY_WISHING = "wishing"
 
+        /** 发送核心里收 Map 的方法名（原始脚本的 b），命不中时退化为该类找到的第一个 Map 方法 */
+        private const val SEND_CORE_METHOD = "b"
+
+        /** 门禁日志去重: 开关关着只提示一次, Map 门禁只打印前几次, 避免刷屏 */
+        private val gateOffLogged = AtomicBoolean(false)
+        private val mapSkipLogged = AtomicInteger(0)
+
         private fun cfgKey(key: String) = Constants.PrekCfgXXX + CFG_PREFIX + key
+
+        /** 是否保存过参数, 用于弹窗首次默认勾选开关 */
+        private fun hasSavedConfig(): Boolean =
+            ConfigManager.getDefaultConfig().containsKey(cfgKey(KEY_AMOUNT))
 
         private fun amount() = ConfigManager.dGetString(cfgKey(KEY_AMOUNT), DEFAULT_AMOUNT)
 
@@ -104,36 +117,87 @@ class FestivalRedPacketSend : BaseClickableFunctionHookItem() {
      * 原始脚本 Hook 1: 发送核心, 普通红包入口也从这里走, 拦截后转节日红包
      */
     private fun hookSendCore(): Class<*>? {
-        val sendCore = try {
-            Initiator.loadClassEither(*SEND_CORE_CLASSES)
-        } catch (e: ClassNotFoundException) {
-            Logger.e("$TAG: 未找到红包发送核心 ${SEND_CORE_CLASSES.contentToString()}, 节日红包发送不可用", e)
-            return null
+        val sendCore = resolveSendCore() ?: return null
+        val method = findMapMethod(sendCore)
+        if (method == null) {
+            Logger.e("$TAG: ${sendCore.name} 上没有 (java.util.Map) 方法, 节日红包发送不可用")
+            return sendCore
         }
 
+        val name = "${sendCore.name}#${method.name}"
         try {
-            hookBefore(XposedHelpers.findMethodExact(sendCore, "b", java.util.Map::class.java)) { param ->
-                if (!configIsEnable()) return@hookBefore
+            method.isAccessible = true
+            hookBefore(method) { param ->
+                if (!configIsEnable()) {
+                    if (gateOffLogged.compareAndSet(false, true)) {
+                        Logger.w(TAG, "开关未开启: 命中红包发送 [$name] 也不会改写, 请在弹窗里勾选后保存")
+                    }
+                    return@hookBefore
+                }
                 val map = asRedPacketMap(param.args.getOrNull(0)) ?: return@hookBefore
-                if (!isRedPacketMap(map)) return@hookBefore
-                Logger.d(TAG, "[发送核心] 原始: $map")
+                if (!isRedPacketMap(map)) {
+                    if (mapSkipLogged.getAndIncrement() < 3) {
+                        Logger.d(TAG, "[$name] 跳过非红包 Map, keys=${map.keys}")
+                    }
+                    return@hookBefore
+                }
+                Logger.d(TAG, "[$name] 原始: $map")
                 applyFestival(map)
-                Logger.d(TAG, "[发送核心] 修改后: $map")
+                Logger.d(TAG, "[$name] 修改后: $map")
             }
+            Logger.i(TAG, "[+] 已 hook 红包发送核心 $name")
         } catch (e: Throwable) {
-            Logger.e("$TAG: hook ${sendCore.name}.b 失败", e)
+            Logger.e("$TAG: hook $name 失败", e)
         }
 
         return sendCore
     }
 
     /**
-     * 原始脚本 Hook 2: 节日红包发送页回调, 从节日红包页发时也覆盖一次
+     * 发送核心类: 优先用节日红包发送页回调 d.Y1(?, java.util.Map) 的**第 1 参类型**反推
+     * (com.tencent.mobileqq.qwallet.hb.send.model.d 没混淆, 比 pe2.g/ru1.g 稳定得多),
+     * 拿不到才退回候选名 —— 混淆名逐版本变化, 只靠硬编码会静默挂空
      */
-    private fun hookFestivalPage(sendCore: Class<*>?) {
+    private fun resolveSendCore(): Class<*>? {
+        festivalPageY1Methods.mapNotNull { it.parameterTypes.getOrNull(0) }.firstOrNull()?.let {
+            Logger.i(TAG, "发送核心 = ${it.name} (取自 $FESTIVAL_PAGE_CLASS#$FESTIVAL_PAGE_METHOD 第 1 参)")
+            return it
+        }
+
+        val loaded = try {
+            Initiator.loadClassEither(*SEND_CORE_CLASSES)
+        } catch (e: ClassNotFoundException) {
+            Logger.e(
+                "$TAG: 未找到红包发送核心: $FESTIVAL_PAGE_CLASS 不可用, 候选名 ${SEND_CORE_CLASSES.contentToString()} 也加载不到",
+                e
+            )
+            return null
+        }
+        Logger.i(TAG, "发送核心 = ${loaded.name} (取自候选名 ${SEND_CORE_CLASSES.contentToString()})")
+        return loaded
+    }
+
+    /** 目标类(含父类)上收 java.util.Map 的方法, 优先原始脚本的 b */
+    private fun findMapMethod(clazz: Class<*>): Method? {
+        var current: Class<*>? = clazz
+        while (current != null && current != Any::class.java) {
+            val maps = current.declaredMethods.filter {
+                it.parameterCount == 1 && it.parameterTypes[0] == java.util.Map::class.java
+            }
+            maps.firstOrNull { it.name == SEND_CORE_METHOD }?.let { return it }
+            if (maps.isNotEmpty()) return maps.first()
+            current = current.superclass
+        }
+        return null
+    }
+
+    /** 节日红包发送页的 Y1(?, java.util.Map) 候选方法, 第 1 参即发送核心类 (懒加载一次) */
+    private val festivalPageY1Methods: List<Method> by lazy { resolveFestivalPageY1Methods() }
+
+    private fun resolveFestivalPageY1Methods(): List<Method> {
         val festivalPage = loadAnywhere(FESTIVAL_PAGE_CLASS) ?: run {
-            Logger.w(TAG, "未找到节日红包发送页 $FESTIVAL_PAGE_CLASS, 跳过该 Hook")
-            return
+            Logger.w(TAG, "未找到节日红包发送页 $FESTIVAL_PAGE_CLASS")
+            return emptyList()
         }
 
         val candidates = festivalPage.declaredMethods.filter {
@@ -143,19 +207,33 @@ class FestivalRedPacketSend : BaseClickableFunctionHookItem() {
         }
         if (candidates.isEmpty()) {
             Logger.w(TAG, "$FESTIVAL_PAGE_CLASS 中未找到 $FESTIVAL_PAGE_METHOD(?, java.util.Map)")
-            return
         }
+        return candidates
+    }
+
+    /**
+     * 原始脚本 Hook 2: 节日红包发送页回调, 从节日红包页发时也覆盖一次
+     */
+    private fun hookFestivalPage(sendCore: Class<*>?) {
+        val candidates = festivalPageY1Methods
+        if (candidates.isEmpty()) return
 
         // 优先原始脚本的 Y1(发送核心, Map), 混淆名对不上时退回任意 Y1(?, Map)
         candidates.filter { it.parameterTypes[0] == sendCore }.ifEmpty { candidates }.forEach { method ->
-            method.isAccessible = true
-            hookBefore(method) { param ->
-                if (!configIsEnable()) return@hookBefore
-                val map = asRedPacketMap(param.args.getOrNull(1)) ?: return@hookBefore
-                if (!isRedPacketMap(map)) return@hookBefore
-                Logger.d(TAG, "[节日红包页] 原始: $map")
-                applyOverride(map)
-                Logger.d(TAG, "[节日红包页] 修改后: $map")
+            val name = "${method.declaringClass.name}#${method.name}"
+            try {
+                method.isAccessible = true
+                hookBefore(method) { param ->
+                    if (!configIsEnable()) return@hookBefore
+                    val map = asRedPacketMap(param.args.getOrNull(1)) ?: return@hookBefore
+                    if (!isRedPacketMap(map)) return@hookBefore
+                    Logger.d(TAG, "[$name] 原始: $map")
+                    applyOverride(map)
+                    Logger.d(TAG, "[$name] 修改后: $map")
+                }
+                Logger.i(TAG, "[+] 已 hook 节日红包发送页 $name")
+            } catch (e: Throwable) {
+                Logger.e("$TAG: hook $name 失败", e)
             }
         }
     }
@@ -212,7 +290,8 @@ class FestivalRedPacketSend : BaseClickableFunctionHookItem() {
 
         val cbEnable = MaterialCheckBox(fixContext).apply {
             text = "发送红包时转为节日红包"
-            isChecked = configIsEnable()
+            // 首次使用默认勾选: 打开这个弹窗就是为了用它, 否则「填完直接保存」会把开关写成关闭
+            isChecked = configIsEnable() || !hasSavedConfig()
         }
         root.addView(cbEnable)
 
@@ -245,9 +324,13 @@ class FestivalRedPacketSend : BaseClickableFunctionHookItem() {
                     it.configSetEnable(cbEnable.isChecked)
                 }
 
+                Logger.i(
+                    TAG,
+                    "配置已保存: 开关=${cbEnable.isChecked}, 金额=$amountValue 分, 份数=$totalNumValue, 祝福语=$wishingValue"
+                )
                 Toasts.success(
                     fixContext,
-                    if (cbEnable.isChecked) "节日红包已开启" else "节日红包已关闭"
+                    if (cbEnable.isChecked) "节日红包已开启" else "已关闭: 发红包不会转换"
                 )
                 dialog.dismiss()
             }
