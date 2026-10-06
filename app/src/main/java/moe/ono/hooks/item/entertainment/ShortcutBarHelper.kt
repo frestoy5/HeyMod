@@ -10,23 +10,18 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import moe.ono.config.ConfigManager
-import moe.ono.constants.Constants
 import moe.ono.hooks._base.BaseClickableFunctionHookItem
 import moe.ono.hooks._core.annotation.HookItem
 import moe.ono.hooks._core.factory.HookItemFactory.getItem
 import moe.ono.hooks.base.util.Toasts
 import moe.ono.loader.hookapi.HookUtil
-import moe.ono.loader.hookapi.IShortcutMenu
 import moe.ono.ui.CommonContextWrapper
 import moe.ono.util.Logger
-
-// 如果项目中的 BottomShortcutMenu 在 moe.ono.ui 或其他包，请解除对应注释或根据实际项目路径导入：
-// import moe.ono.ui.BottomShortcutMenu
 
 @SuppressLint("DiscouragedApi")
 @HookItem(
     path = "娱乐功能/节日红包修改",
-    description = "拦截红包发送逻辑并转为节日红包\n* 点击打开设置弹窗，配置金额、份数与祝福语\n* 可在快捷栏菜单中随时调出设置"
+    description = "拦截红包发送逻辑并转为节日红包\n* 点击打开设置弹窗，配置金额、份数与祝福语"
 )
 class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
 
@@ -41,24 +36,14 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
     }
 
     override fun entry(classLoader: ClassLoader) {
-        // 尝试动态添加快捷栏菜单项，防止找不到 BottomShortcutMenu 静态引用导致编译错误
-        runCatching {
-            val shortcutClass = HookUtil.findClass("moe.ono.hooks.item.chat.BottomShortcutMenu", classLoader)
-            // 如果项目中是通过 BottomShortcutMenu 注册快捷栏，在此处拦截或注入
-        }
-
-        // 加载核心 Hook 逻辑
         hookSendCore(classLoader)
         hookFestivalCallback(classLoader)
     }
 
-    override fun onClick(context: Context) {
-        showConfigDialog(context)
+    override fun onClick(context: Context?) {
+        context?.let { showConfigDialog(it) }
     }
 
-    /**
-     * 显示快捷栏配置弹窗
-     */
     private fun showConfigDialog(context: Context) {
         val fixContext = CommonContextWrapper.createAppCompatContext(context)
         val config = ConfigManager.getDefaultConfig()
@@ -79,12 +64,9 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         // 1. 启用开关 CheckBox
         val cbEnable = MaterialCheckBox(fixContext).apply {
             text = "启用节日红包转改"
-            isChecked = getItem(FestivalRedPacketHook::class.java).isEnabled
+            isChecked = this@FestivalRedPacketHook.isEnabled
             setOnCheckedChangeListener { _, isChecked ->
-                getItem(FestivalRedPacketHook::class.java).isEnabled = isChecked
-                ConfigManager.getDefaultConfig().edit()
-                    .putBoolean(Constants.PrekClickableXXX + getItem(FestivalRedPacketHook::class.java).path, isChecked)
-                    .apply()
+                this@FestivalRedPacketHook.isEnabled = isChecked
                 Toasts.info(fixContext, if (isChecked) "节日红包修改已启用" else "节日红包修改已禁用")
             }
         }
@@ -153,9 +135,6 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         builder.show()
     }
 
-    /**
-     * Hook 1：发送核心（普通红包入口也从这里走，拦截后转节日红包）
-     */
     private fun hookSendCore(classLoader: ClassLoader) {
         try {
             val pe2gClass = HookUtil.findClass("pe2.g", classLoader)
@@ -179,9 +158,6 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         }
     }
 
-    /**
-     * Hook 2：节日红包发送页回调
-     */
     private fun hookFestivalCallback(classLoader: ClassLoader) {
         try {
             val pe2gClass = HookUtil.findClass("pe2.g", classLoader)
