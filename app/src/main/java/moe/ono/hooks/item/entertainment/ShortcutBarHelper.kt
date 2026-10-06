@@ -63,14 +63,6 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         context?.let { showConfigDialog(it) }
     }
 
-    override fun alwaysRun(): Boolean {
-        // 确保启动时注册快捷菜单监听
-        return true
-    }
-
-    /**
-     * 显示快捷栏配置弹窗
-     */
     private fun showConfigDialog(context: Context) {
         val fixContext = CommonContextWrapper.createAppCompatContext(context)
         val config = ConfigManager.getDefaultConfig()
@@ -165,9 +157,6 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         builder.show()
     }
 
-    /**
-     * Hook 1：发送核心（普通红包入口也从这里走，拦截后转节日红包）
-     */
     private fun hookSendCore(classLoader: ClassLoader) {
         try {
             val pe2gClass = HookUtil.findClass("pe2.g", classLoader)
@@ -191,9 +180,6 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         }
     }
 
-    /**
-     * Hook 2：节日红包发送页回调
-     */
     private fun hookFestivalCallback(classLoader: ClassLoader) {
         try {
             val pe2gClass = HookUtil.findClass("pe2.g", classLoader)
@@ -221,22 +207,4 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
     }
 
     private fun applyFestival(map: MutableMap<Any?, Any?>) {
-        map["channel"] = "1000005"
-        map["bus_type"] = "1"
-        map["type"] = "1"
-        map["skin_id"] = "0"
-        map["skin_type"] = "0"
-        map["resource_type"] = "0"
-        map["outer_skin_id"] = ""
-        map.remove("client_extend")
-
-        applyOverrideOnly(map)
-    }
-
-    private fun applyOverrideOnly(map: MutableMap<Any?, Any?>) {
-        val config = ConfigManager.getDefaultConfig()
-        map["total_amount"] = config.getString(KEY_AMOUNT, DEFAULT_AMOUNT) ?: DEFAULT_AMOUNT
-        map["total_num"] = config.getString(KEY_NUM, DEFAULT_NUM) ?: DEFAULT_NUM
-        map["wishing"] = config.getString(KEY_WISHING, DEFAULT_WISHING) ?: DEFAULT_WISHING
-    }
-}
+        map["channel"] = "100000
