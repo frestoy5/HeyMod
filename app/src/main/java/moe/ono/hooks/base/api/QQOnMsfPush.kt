@@ -23,6 +23,7 @@ import moe.ono.hooks._core.factory.HookItemFactory
 import moe.ono.hooks.item.chat.HoldRevokeMessageCore
 import moe.ono.hooks.item.chat.MessageEncryptor
 import moe.ono.hooks.item.chat.SelfMessageReactor
+import moe.ono.hooks.item.developer.DisableSaveMsgPush
 import moe.ono.hooks.item.entertainment.BlockBadlanguage
 import moe.ono.hooks.item.entertainment.DoNotBrushMeOff
 import moe.ono.hooks.protocol.entries.Message
@@ -31,6 +32,7 @@ import moe.ono.hooks.protocol.entries.TextMsgExtPbResvAttr
 import moe.ono.reflex.ClassUtils
 import moe.ono.reflex.MethodUtils
 import moe.ono.util.AesUtils
+import moe.ono.util.FunProtoData
 import moe.ono.util.Initiator.load
 import moe.ono.util.Logger
 import moe.ono.util.QAppUtils
@@ -97,6 +99,11 @@ class QQOnMsfPush : ApiHookItem() {
 
     @OptIn(ExperimentalSerializationApi::class)
     private fun handleMsgPush(buffer: ByteArray, param: MethodHookParam) {
+        if (!HookItemFactory.getItem(DisableSaveMsgPush::class.java).configIsEnable()) {
+            val funProtoData = FunProtoData()
+            funProtoData.fromBytes(buffer)
+            SaveMsgPush.listener(funProtoData.toJSON(), buffer)
+        }
         val newMsgPush = ProtoBuf.decodeFromByteArray<MessagePush>(buffer)  // TODO: 只保留 newMsgPush
         val msgPush = MsgPushOuterClass.MsgPush.parseFrom(buffer)
         val msg = msgPush.qqMessage
