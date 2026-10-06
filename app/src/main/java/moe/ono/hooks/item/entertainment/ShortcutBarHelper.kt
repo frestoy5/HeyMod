@@ -40,8 +40,9 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         hookFestivalCallback(classLoader)
     }
 
-    override fun onClick(context: Context?) {
-        context?.let { showConfigDialog(it) }
+    // 注意：这里的 Context 是非空的，严格对应 BaseClickableFunctionHookItem
+    override fun onClick(context: Context) {
+        showConfigDialog(context)
     }
 
     private fun showConfigDialog(context: Context) {
@@ -62,11 +63,12 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         }
 
         // 1. 启用开关 CheckBox
+        val targetItem = getItem(FestivalRedPacketHook::class.java)
         val cbEnable = MaterialCheckBox(fixContext).apply {
             text = "启用节日红包转改"
-            isChecked = this@FestivalRedPacketHook.isEnabled
+            isChecked = targetItem.isEnabled
             setOnCheckedChangeListener { _, isChecked ->
-                this@FestivalRedPacketHook.isEnabled = isChecked
+                targetItem.isEnabled = isChecked
                 Toasts.info(fixContext, if (isChecked) "节日红包修改已启用" else "节日红包修改已禁用")
             }
         }
@@ -173,34 +175,4 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
 
                 @Suppress("UNCHECKED_CAST")
                 val map = param.args[1] as? MutableMap<Any?, Any?> ?: return@hookMethodBefore
-                Logger.d("FestivalRedPacketHook", "[d.Y1] ===== 原始 ===== $map")
-
-                applyOverrideOnly(map)
-                Logger.d("FestivalRedPacketHook", "[d.Y1] ===== 修改后 ===== $map")
-            }
-            Logger.i("FestivalRedPacketHook", "[+] hook d.Y1 成功")
-        } catch (e: Throwable) {
-            Logger.e("FestivalRedPacketHook", "[!] hook d.Y1 失败", e)
-        }
-    }
-
-    private fun applyFestival(map: MutableMap<Any?, Any?>) {
-        map["channel"] = "1000005"
-        map["bus_type"] = "1"
-        map["type"] = "1"
-        map["skin_id"] = "0"
-        map["skin_type"] = "0"
-        map["resource_type"] = "0"
-        map["outer_skin_id"] = ""
-        map.remove("client_extend")
-
-        applyOverrideOnly(map)
-    }
-
-    private fun applyOverrideOnly(map: MutableMap<Any?, Any?>) {
-        val config = ConfigManager.getDefaultConfig()
-        map["total_amount"] = config.getString(KEY_AMOUNT, DEFAULT_AMOUNT) ?: DEFAULT_AMOUNT
-        map["total_num"] = config.getString(KEY_NUM, DEFAULT_NUM) ?: DEFAULT_NUM
-        map["wishing"] = config.getString(KEY_WISHING, DEFAULT_WISHING) ?: DEFAULT_WISHING
-    }
-}
+                
