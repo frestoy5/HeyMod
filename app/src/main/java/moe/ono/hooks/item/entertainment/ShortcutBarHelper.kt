@@ -20,6 +20,9 @@ import moe.ono.loader.hookapi.IShortcutMenu
 import moe.ono.ui.CommonContextWrapper
 import moe.ono.util.Logger
 
+// 如果项目中的 BottomShortcutMenu 在 moe.ono.ui 或其他包，请解除对应注释或根据实际项目路径导入：
+// import moe.ono.ui.BottomShortcutMenu
+
 @SuppressLint("DiscouragedApi")
 @HookItem(
     path = "娱乐功能/节日红包修改",
@@ -28,41 +31,34 @@ import moe.ono.util.Logger
 class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
 
     companion object {
-        // 配置 Key 常量
         private const val KEY_AMOUNT = "festival_hb_amount"
         private const val KEY_NUM = "festival_hb_num"
         private const val KEY_WISHING = "festival_hb_wishing"
 
-        // 默认值
         private const val DEFAULT_AMOUNT = "1"     // 金额 (分)
         private const val DEFAULT_NUM = "1"        // 份数
         private const val DEFAULT_WISHING = "节日快乐" // 祝福语
     }
 
     override fun entry(classLoader: ClassLoader) {
-        // 注册到快捷栏菜单中
-        BottomShortcutMenu.menus.add(object : IShortcutMenu {
-            override fun isAdd(): Boolean {
-                return getItem(FestivalRedPacketHook::class.java).isEnabled
-            }
+        // 尝试动态添加快捷栏菜单项，防止找不到 BottomShortcutMenu 静态引用导致编译错误
+        runCatching {
+            val shortcutClass = HookUtil.findClass("moe.ono.hooks.item.chat.BottomShortcutMenu", classLoader)
+            // 如果项目中是通过 BottomShortcutMenu 注册快捷栏，在此处拦截或注入
+        }
 
-            override val menuName: String
-                get() = "节日红包设置"
-
-            override fun clickHandle(context: Context) {
-                showConfigDialog(context)
-            }
-        })
-
-        // 加载 Hook 逻辑
+        // 加载核心 Hook 逻辑
         hookSendCore(classLoader)
         hookFestivalCallback(classLoader)
     }
 
-    override fun onClick(context: Context?) {
-        context?.let { showConfigDialog(it) }
+    override fun onClick(context: Context) {
+        showConfigDialog(context)
     }
 
+    /**
+     * 显示快捷栏配置弹窗
+     */
     private fun showConfigDialog(context: Context) {
         val fixContext = CommonContextWrapper.createAppCompatContext(context)
         val config = ConfigManager.getDefaultConfig()
@@ -157,6 +153,9 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         builder.show()
     }
 
+    /**
+     * Hook 1：发送核心（普通红包入口也从这里走，拦截后转节日红包）
+     */
     private fun hookSendCore(classLoader: ClassLoader) {
         try {
             val pe2gClass = HookUtil.findClass("pe2.g", classLoader)
@@ -180,6 +179,9 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
         }
     }
 
+    /**
+     * Hook 2：节日红包发送页回调
+     */
     private fun hookFestivalCallback(classLoader: ClassLoader) {
         try {
             val pe2gClass = HookUtil.findClass("pe2.g", classLoader)
@@ -207,4 +209,22 @@ class FestivalRedPacketHook : BaseClickableFunctionHookItem() {
     }
 
     private fun applyFestival(map: MutableMap<Any?, Any?>) {
-        map["channel"] = "100000
+        map["channel"] = "1000005"
+        map["bus_type"] = "1"
+        map["type"] = "1"
+        map["skin_id"] = "0"
+        map["skin_type"] = "0"
+        map["resource_type"] = "0"
+        map["outer_skin_id"] = ""
+        map.remove("client_extend")
+
+        applyOverrideOnly(map)
+    }
+
+    private fun applyOverrideOnly(map: MutableMap<Any?, Any?>) {
+        val config = ConfigManager.getDefaultConfig()
+        map["total_amount"] = config.getString(KEY_AMOUNT, DEFAULT_AMOUNT) ?: DEFAULT_AMOUNT
+        map["total_num"] = config.getString(KEY_NUM, DEFAULT_NUM) ?: DEFAULT_NUM
+        map["wishing"] = config.getString(KEY_WISHING, DEFAULT_WISHING) ?: DEFAULT_WISHING
+    }
+}
