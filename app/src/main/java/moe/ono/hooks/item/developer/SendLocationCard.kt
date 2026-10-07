@@ -16,7 +16,6 @@ import moe.ono.loader.hookapi.IShortcutMenu
 import moe.ono.ui.CommonContextWrapper
 import moe.ono.util.SyncUtils
 import java.lang.Exception
-import java.lang.reflect.Method
 
 @SuppressLint("DiscouragedApi")
 @HookItem(
@@ -117,24 +116,12 @@ class SendLocationCard : BaseClickableFunctionHookItem() {
                                             try {
                                                 // 显示 PacketHelper 对话框
                                                 PacketHelperDialog.createView(null, context, locationCardTemplate)
+                                                PacketHelperDialog.setSendTypeToArk()
 
-                                                // 使用反射调用 setSendTypeToArk 方法
-                                                try {
-                                                    val setSendTypeMethod: Method = PacketHelperDialog::class.java.getDeclaredMethod("setSendTypeToArk")
-                                                    setSendTypeMethod.invoke(null)
-                                                } catch (e: Exception) {
-                                                    // 如果方法不存在，忽略
-                                                }
-
-                                                // 使用反射调用 performAutoSend 方法
+                                                // 等弹窗初始化完成后再自动发送
                                                 Handler(Looper.getMainLooper()).postDelayed({
-                                                    try {
-                                                        val performAutoSendMethod: Method = PacketHelperDialog::class.java.getDeclaredMethod("performAutoSend")
-                                                        performAutoSendMethod.invoke(null)
-                                                    } catch (e: Exception) {
-                                                        // 如果方法不存在，忽略
-                                                    }
-                                                }, 100)
+                                                    PacketHelperDialog.performAutoSend(context)
+                                                }, 300)
                                             } catch (e: Exception) {
                                                 Toasts.error(context, "发送位置卡片失败: ${e.message}")
                                             }

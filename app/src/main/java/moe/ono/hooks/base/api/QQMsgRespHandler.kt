@@ -67,13 +67,13 @@ class QQMsgRespHandler : ApiHookItem() {
                     )
                 )
                 obj = data.toJSON()
-                handlers.forEach { handler ->
+                handlers.toList().forEach { handler ->
                     if (handler.cmd == fromServiceMsg.serviceCmd) {
                         handler.onHandle(obj, serviceMsg, fromServiceMsg)
                     }
                 }
             } catch (_: Exception) {
-                handlers.forEach { handler ->
+                handlers.toList().forEach { handler ->
                     if (handler.cmd == fromServiceMsg.serviceCmd) {
                         handler.onHandle(null, serviceMsg, fromServiceMsg)
                     }
@@ -387,6 +387,13 @@ class QQMsgRespHandler : ApiHookItem() {
                     Logger.d("on trpc.group.long_msg_interface.MsgService.SsoSendLongMsg")
                     Logger.d("obj: " + obj.toString(4))
 
+                    val callback = onSsoSendLongMsgResponse
+                    if (callback != null) {
+                        onSsoSendLongMsgResponse = null
+                        callback.invoke(obj)
+                        return@hookBefore
+                    }
+
                     val resid = obj.getJSONObject("2").getString("3")
 
                     Logger.d("resid", resid)
@@ -476,6 +483,10 @@ class QQMsgRespHandler : ApiHookItem() {
     }
 
     companion object {
+        /** 一次性回调: 收到 SsoSendLongMsg 回包时触发并清空 (供 PacketHelperDialog.sendByLongmsgAuto 使用) */
+        @JvmStatic
+        var onSsoSendLongMsgResponse: ((JSONObject) -> Unit)? = null
+
         fun compressData(data: String): ByteArray {
             val inputBytes = data.toByteArray(Charsets.UTF_8)
             val deflater = Deflater(Deflater.DEFAULT_COMPRESSION, false)

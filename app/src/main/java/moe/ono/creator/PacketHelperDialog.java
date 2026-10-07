@@ -36,6 +36,7 @@ import android.text.TextWatcher;
 import android.text.style.ForegroundColorSpan;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
@@ -53,6 +54,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.textfield.TextInputLayout;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -82,7 +84,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPOutputStream;
@@ -92,6 +96,7 @@ import moe.ono.bridge.Nt_kernel_bridge;
 import moe.ono.bridge.kernelcompat.ContactCompat;
 import moe.ono.hooks.base.api.QQMsgRespHandler;
 import moe.ono.hooks.protocol.QPacketHelperKt;
+import moe.ono.hooks.protocol.RawPacketSender;
 import moe.ono.hooks.base.util.Toasts;
 import moe.ono.util.AppRuntimeHelper;
 import moe.ono.ui.CommonContextWrapper;
@@ -110,8 +115,16 @@ public class PacketHelperDialog extends BottomPopupView {
     public static EditText etDesc;
     public static EditText etHint;
     public static EditText etNickname;
+    public static EditText etSeq;
+    public static EditText etTimestamp;
+    /** raw 模式的 cmd / body 输入框, 以及 normal / OidbSvcTrpcTcp 子选项 */
+    public static EditText etRawCmd;
+    public static EditText etRawBody;
+    public static RadioGroup mRgRawType;
+    /** 格式化 / 全屏编辑的当前目标: element 等模式是 content, raw 模式是 body */
+    private EditText currentEditor;
     private static String preContent;
-    /** 非空时表示本次发包窗口以「原始 cmd + body」模式打开 */
+    /** 非空时表示本次发包窗口以「原始 cmd + body」模式打开, 值会预填到 raw 模式的 cmd 输入框 */
     private static String preRawCmd;
     private static Dialog elem_dialog = null;
     private static View decorView;
@@ -143,7 +156,12 @@ public class PacketHelperDialog extends BottomPopupView {
         preContent = content;
         preRawCmd = null;
         Context fixContext = CommonContextWrapper.createAppCompatContext(context);
-        XPopup.Builder NewPop = new XPopup.Builder(fixContext).moveUpToKeyboard(true).isDestroyOnDismiss(true);
+        XPopup.Builder NewPop = new XPopup.Builder(fixContext)
+                .moveUpToKeyboard(true)
+                .isDestroyOnDismiss(true)
+                // XPopup 默认会把焦点抢给弹窗里第一个"自己可见"的 EditText(不看父容器),
+                // 焦点一落到输入框输入法就自己弹出来。这里不要它抢, 输入框交给用户点。
+                .autoFocusEditText(false);
         NewPop.maxHeight((int) (XPopupUtils.getScreenHeight(context) * .7f));
         NewPop.popupHeight((int) (XPopupUtils.getScreenHeight(context) * .63f));
 
@@ -156,15 +174,16 @@ public class PacketHelperDialog extends BottomPopupView {
 
 
         BasePopupView popupView = NewPop.asCustom(new PacketHelperDialog(fixContext));
+        setCurrentPopupView(popupView); // 保存弹窗实例引用
         popupView.show();
     }
 
     /**
-     * 以「原始 cmd + protobuf JSON body」模式打开发包窗口，点击发送时按 cmd 直接下发。
+     * 以 raw 模式打开发包窗口，cmd / body 预填且可编辑, 发送时按 cmd 直接下发并展示回包。
      *
      * @param context 上下文
      * @param cmd     如 OidbSvcTrpcTcp.0x9777_1
-     * @param content protobuf JSON
+     * @param content protobuf JSON body
      */
     public static void createRawView(Context context, String cmd, String content) {
         createView(null, context, content);
@@ -184,6 +203,8 @@ public class PacketHelperDialog extends BottomPopupView {
             etDesc = findViewById(R.id.desc);
             etHint = findViewById(R.id.hint);
             etNickname = findViewById(R.id.nickname);
+            etSeq = findViewById(R.id.seq);
+            etTimestamp = findViewById(R.id.timestamp);
 
             mRgSendType = findViewById(R.id.rg_send_type);
             mRgSendBy = findViewById(R.id.rg_send_by);
@@ -198,6 +219,13 @@ public class PacketHelperDialog extends BottomPopupView {
             LinearLayout forwardConfig = findViewById(R.id.forward_config);
             forwardConfig.setVisibility(GONE);
 
+            LinearLayout rawConfig = findViewById(R.id.raw_config);
+            rawConfig.setVisibility(GONE);
+            etRawCmd = findViewById(R.id.raw_cmd);
+            etRawBody = findViewById(R.id.raw_body);
+            mRgRawType = findViewById(R.id.rg_raw_type);
+            currentEditor = editText;
+
             editText.clearFocus();
             editText.setVisibility(VISIBLE);
             editText.setText(preContent);
@@ -208,6 +236,8 @@ public class PacketHelperDialog extends BottomPopupView {
             etDesc.setVisibility(VISIBLE);
             etUin.setVisibility(VISIBLE);
             etNickname.setVisibility(VISIBLE);
+            etSeq.setVisibility(VISIBLE);
+            etTimestamp.setVisibility(VISIBLE);
 
             etUin.setText(AppRuntimeHelper.getAccount());
 
@@ -275,12 +305,27 @@ public class PacketHelperDialog extends BottomPopupView {
             });
 
 
+
+
             final RadioButton[] rb = {findViewById(mRgSendType.getCheckedRadioButtonId())};
 
 
             mRgSendType.setOnCheckedChangeListener((group, checkedId) -> {
                 rb[0] = findViewById(mRgSendType.getCheckedRadioButtonId());
                 String send_type = rb[0].getText().toString();
+                // raw 没有元素/会话概念, 单独一套输入区
+                boolean isRaw = send_type.equals("raw");
+                rawConfig.setVisibility(isRaw ? VISIBLE : GONE);
+                // 两个输入框自己也要跟着切: 父容器隐藏时它们不该还自称可见
+                etRawCmd.setVisibility(isRaw ? VISIBLE : GONE);
+                etRawBody.setVisibility(isRaw ? VISIBLE : GONE);
+                editText.setVisibility(isRaw ? GONE : VISIBLE);
+                currentEditor = isRaw ? etRawBody : editText;
+                if (isRaw) {
+                    mRgSendBy.setVisibility(GONE);
+                    forwardConfig.setVisibility(GONE);
+                    return;
+                }
                 switch (send_type){
                     case "element":
                         editText.setHint("Raw(array)...");
@@ -304,6 +349,13 @@ public class PacketHelperDialog extends BottomPopupView {
                 }
             });
 
+            TextInputLayout rawCmdField = findViewById(R.id.textField_raw_cmd);
+            rawCmdField.setHint("cmd (如 MessageSvc.PbGetGroupMsg)");
+            mRgRawType.setOnCheckedChangeListener((group, checkedId) -> rawCmdField.setHint(
+                    checkedId == R.id.rb_raw_oidb
+                            ? "0x9082_2 (自动补 OidbSvcTrpcTcp. 前缀)"
+                            : "cmd (如 MessageSvc.PbGetGroupMsg)"));
+
             mRgSendBy.setOnCheckedChangeListener((group, checkedId) -> {
                 if (mRgSendBy.getCheckedRadioButtonId() == R.id.rb_send_by_forwarding) {
                     forwardConfig.setVisibility(VISIBLE);
@@ -313,28 +365,49 @@ public class PacketHelperDialog extends BottomPopupView {
 
             });
 
+            // createRawView 入口: 切到 raw 模式并预填 cmd / body, 发送前仍可编辑
+            if (preRawCmd != null) {
+                String rawCmd = preRawCmd;
+                preRawCmd = null;
+                mRgSendType.check(R.id.rb_raw);
+                if (rawCmd.startsWith("OidbSvcTrpcTcp.")) {
+                    mRgRawType.check(R.id.rb_raw_oidb);
+                    etRawCmd.setText(rawCmd.substring("OidbSvcTrpcTcp.".length()));
+                } else {
+                    etRawCmd.setText(rawCmd);
+                }
+                etRawBody.setText(preContent);
+            }
+
             btnSend.setOnClickListener(v -> {
                 reportVisitor(AppRuntimeHelper.getAccount(), "ElementSender-Send-Packet");
                 String text = editText.getText().toString();
                 String send_type = rb[0].getText().toString();
                 ContactCompat contactCompat = getContact();
 
-                if (text.isEmpty()){
-                    Toasts.info(getContext(), "你什么都没输入呢");
+                // raw: cmd + body 直接走 sendPacket, 回包由 RawPacketSender 用「拉取」的界面弹出来
+                if (send_type.equals("raw")) {
+                    String cmd = etRawCmd.getText().toString().trim();
+                    String body = etRawBody.getText().toString().trim();
+                    if (cmd.isEmpty()) {
+                        Toasts.info(getContext(), "请填写 cmd");
+                        return;
+                    }
+                    if (body.isEmpty()) {
+                        body = "{}";
+                    }
+                    if (!isJSON(body)) {
+                        Toasts.error(getContext(), "body 不是合法 JSON");
+                        return;
+                    }
+                    boolean oidb = mRgRawType.getCheckedRadioButtonId() == R.id.rb_raw_oidb;
+                    RawPacketSender.send(getContext(), RawPacketSender.buildCmd(cmd, oidb), body);
+                    // 弹窗不关: 回包界面会盖在上面, 关掉回来还能接着发
                     return;
                 }
 
-                // 原始 cmd 发包模式
-                if (preRawCmd != null) {
-                    String rawCmd = preRawCmd;
-                    preRawCmd = null;
-                    try {
-                        QPacketHelperKt.sendPacket(rawCmd, text);
-                        Toasts.success(getContext(), "已发送 " + rawCmd);
-                    } catch (Exception e) {
-                        Logger.e(e);
-                        Toasts.error(getContext(), "发送失败: " + e.getMessage());
-                    }
+                if (text.isEmpty()){
+                    Toasts.info(getContext(), "你什么都没输入呢");
                     return;
                 }
 
@@ -425,6 +498,9 @@ public class PacketHelperDialog extends BottomPopupView {
                         Logger.d("ElementSender-send-by-longmsg", json);
                         QPacketHelperKt.sendPacket("trpc.group.long_msg_interface.MsgService.SsoSendLongMsg", json);
                     } else if (rbSendBy == R.id.rb_send_by_forwarding){
+                        String seqValue = etSeq.getText().toString().isEmpty() ? String.valueOf(ThreadLocalRandom.current().nextInt(0, 10000000)) : etSeq.getText().toString();
+                        String timestampValue = etTimestamp.getText().toString().isEmpty() ? String.valueOf(ThreadLocalRandom.current().nextInt(0, 100000)) : etTimestamp.getText().toString();
+                        
                         String data = "{\"2\": {\n" +
                                 "  \"1\": \"MultiMsg\",\n" +
                                 "  \"2\": {\n" +
@@ -445,8 +521,8 @@ public class PacketHelperDialog extends BottomPopupView {
                                 "          \"1\": 82,\n" +
                                 "          \"2\": {},\n" +
                                 "          \"3\": {},\n" +
-                                "          \"4\": "+ThreadLocalRandom.current().nextInt(0, 10000000)+",\n" +
-                                "          \"5\": "+ThreadLocalRandom.current().nextInt(0, 100000)+",\n" +
+                                "          \"4\": "+seqValue+",\n" +
+                                "          \"5\": "+timestampValue+",\n" +
                                 "          \"6\": "+ThreadLocalRandom.current().nextInt(0, 10000000)+",\n" +
                                 "          \"7\": 1,\n" +
                                 "          \"8\": 0,\n" +
@@ -511,6 +587,10 @@ public class PacketHelperDialog extends BottomPopupView {
 
             btnSend.setOnLongClickListener(v -> {
                 String send_type = rb[0].getText().toString();
+                // raw 是调试单发, 不做重复发包
+                if (send_type.equals("raw")) {
+                    return true;
+                }
                 String text = editText.getText().toString();
                 ContactCompat contactCompat = getContact();
                 try {
@@ -533,12 +613,12 @@ public class PacketHelperDialog extends BottomPopupView {
 
             btnFormat.setOnClickListener(v -> {
                 try {
-                    String text = editText.getText().toString();
+                    String text = currentEditor.getText().toString();
                     JsonElement jsonElement = JsonParser.parseString(text);
                     Gson gson = new GsonBuilder().setPrettyPrinting().create();
                     String formattedText = gson.toJson(jsonElement);
                     if (!formattedText.equals("null")){
-                        editText.setText(formattedText);
+                        currentEditor.setText(formattedText);
                     }
                 } catch (Exception e) {
                     Toasts.error(getContext(), "JSON 不合法");
@@ -578,7 +658,7 @@ public class PacketHelperDialog extends BottomPopupView {
         });
 
 
-        preContent = editText.getText().toString();
+        preContent = currentEditor.getText().toString();
         jsonEditor.setText(preContent);
 
         btnEditorFormat.setOnClickListener(v -> {
@@ -646,14 +726,14 @@ public class PacketHelperDialog extends BottomPopupView {
 
         builder.setPositiveButton("保存", (dialog, which) -> {
             preContent = jsonEditor.getText().toString();
-            editText.setText(preContent);
+            currentEditor.setText(preContent);
         });
 
         builder.setNegativeButton("取消", (dialog, which) -> dialog.dismiss());
 
         builder.setCancelable(true);
 
-        AlertDialog dialog = builder.create();
+        android.app.AlertDialog dialog = builder.create();
         Objects.requireNonNull(dialog.getWindow()).setLayout(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -770,6 +850,48 @@ public class PacketHelperDialog extends BottomPopupView {
 
 
     }
+    
+    // 设置发送类型为ARK模式
+    public static void setSendTypeToArk() {
+        SyncUtils.runOnUiThread(() -> {
+            try {
+                if (mRgSendType != null) {
+                    mRgSendType.check(R.id.rb_ark);
+                    if (editText != null) {
+                        editText.setHint("Json...");
+                    }
+                    // 隐藏发送方式选择，因为ARK消息不需要选择发送方式
+                    if (mRgSendBy != null) {
+                        mRgSendBy.setVisibility(GONE);
+                    }
+                }
+            } catch (Exception e) {
+                Logger.e(e);
+            }
+        });
+    }
+
+    // 设置发送类型为XML模式
+    public static void setSendTypeToXml() {
+        SyncUtils.runOnUiThread(() -> {
+            try {
+                if (mRgSendType != null) {
+                    mRgSendType.check(R.id.rb_xml);
+                }
+
+                if (editText != null) {
+                    editText.setHint("Xml...");
+                }
+
+                if (mRgSendBy != null) {
+                    mRgSendBy.setVisibility(View.GONE);
+                }
+
+            } catch (Exception e) {
+                Logger.e(e);
+            }
+        });
+    }
 
 
     public static void send_ark_msg(String text, ContactCompat contactCompat) throws JSONException {
@@ -867,6 +989,8 @@ public class PacketHelperDialog extends BottomPopupView {
             }
         }, interval);
     }
+
+
 
     @SuppressLint("NotifyDataSetChanged")
     private void showCustomElemDialog() {
@@ -1116,6 +1240,125 @@ public class PacketHelperDialog extends BottomPopupView {
         return outputStream.toByteArray();
     }
 
+    /**
+     * 无 UI 的 longmsg → direct 全自动发送。
+     * <p>
+     * 流程：
+     * 1. 将 rawElementJson 包装为 MultiMsg 结构
+     * 2. 序列化为 protobuf → GZIP 压缩
+     * 3. 通过 SsoSendLongMsg 上传，获取 resid
+     * 4. 用 resid 构造 field-37 direct element
+     * 5. 通过 MessageSvc.PbSendMsg 发送最终消息
+     *
+     * @param rawElementJson 原始消息元素 JSON（单个 object 或 array），即 MsgElement 的 protobuf-json 表示
+     * @param contact        目标会话
+     * @param timeoutSeconds 等待 SsoSendLongMsg 响应的超时时间（秒）
+     * @return true 发送成功，false 超时或失败
+     */
+    public static boolean sendByLongmsgAuto(String rawElementJson, ContactCompat contact, int timeoutSeconds) {
+        try {
+            String peer = contact.getPeerUid();
+            int chatType = contact.getChatType();
+            boolean isGroup = (chatType == GROUP);
+            long target = Long.parseLong(isGroup ? peer : getUinFromUid(peer));
+
+            // ── Step 1: 构造 MultiMsg 结构 ──
+            String multiMsgData = "{\n" +
+                    "  \"2\": {\n" +
+                    "    \"1\": \"MultiMsg\",\n" +
+                    "    \"2\": {\n" +
+                    "      \"1\": [\n" +
+                    "        {\n" +
+                    "          \"3\": {\n" +
+                    "            \"1\": {\n" +
+                    "              \"2\": " + rawElementJson + "\n" +
+                    "            }\n" +
+                    "          }\n" +
+                    "        }\n" +
+                    "      ]\n" +
+                    "    }\n" +
+                    "  }\n" +
+                    "}";
+
+            // ── Step 2: 序列化 + 压缩 ──
+            byte[] protoBytes = QPacketHelperKt.buildMessage(multiMsgData);
+            byte[] compressed = compressData(protoBytes);
+
+            String ssoJson = "{\n" +
+                    "  \"2\": {\n" +
+                    "    \"1\": " + (chatType == C2C ? 1 : 3) + ",\n" +
+                    "    \"2\": {\n" +
+                    "      \"2\": " + target + "\n" +
+                    "    },\n" +
+                    "    \"4\": \"hex->" + bytesToHex(compressed) + "\"\n" +
+                    "  },\n" +
+                    "  \"15\": {\n" +
+                    "    \"1\": 4,\n" +
+                    "    \"2\": 2,\n" +
+                    "    \"3\": 9,\n" +
+                    "    \"4\": 0\n" +
+                    "  }\n" +
+                    "}";
+
+            // ── Step 3: 注册一次性回调 + 发送 ──
+            final CountDownLatch latch = new CountDownLatch(1);
+            final String[] residHolder = new String[1];
+
+            QQMsgRespHandler.setOnSsoSendLongMsgResponse(obj -> {
+                try {
+                    residHolder[0] = obj.getJSONObject("2").getString("3");
+                    Logger.d("sendByLongmsgAuto", "got resid: " + residHolder[0]);
+                } catch (Exception e) {
+
+                } finally {
+                    latch.countDown();
+                }
+                return kotlin.Unit.INSTANCE;
+            });
+
+            QPacketHelperKt.sendPacket("trpc.group.long_msg_interface.MsgService.SsoSendLongMsg", ssoJson);
+            Logger.d("sendByLongmsgAuto", "SsoSendLongMsg sent, waiting for response...");
+
+            // ── Step 4: 等待响应 ──
+            if (!latch.await(timeoutSeconds, TimeUnit.SECONDS)) {
+                Logger.e("sendByLongmsgAuto", "SsoSendLongMsg response timeout");
+                QQMsgRespHandler.setOnSsoSendLongMsgResponse(null); // 清理回调
+                return false;
+            }
+
+            String resid = residHolder[0];
+            if (resid == null || resid.isEmpty()) {
+                Logger.e("sendByLongmsgAuto", "resid is null or empty");
+                return false;
+            }
+
+            // ── Step 5: 用 resid 构造 direct element ──
+            String directElement = "{\n" +
+                    "    \"37\": {\n" +
+                    "        \"6\": 1,\n" +
+                    "        \"7\": \"" + resid + "\",\n" +
+                    "        \"17\": 0,\n" +
+                    "        \"19\": {\n" +
+                    "            \"15\": 0,\n" +
+                    "            \"31\": 0,\n" +
+                    "            \"41\": 0\n" +
+                    "        }\n" +
+                    "    }\n" +
+                    "}";
+
+            // ── Step 6: 通过 MessageSvc.PbSendMsg 发送 ──
+            QPacketHelperKt.sendMessage(directElement, peer, isGroup, "element", false, "");
+            Logger.d("sendByLongmsgAuto", "direct message sent via MessageSvc.PbSendMsg");
+            return true;
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
 
     private static void animateBlurEffect(View decorView) {
         try {
@@ -1171,6 +1414,8 @@ public class PacketHelperDialog extends BottomPopupView {
         super.beforeDismiss();
     }
 
+
+
     @Override
     protected void onDismiss() {
         fadeOutAndClearBlur(decorView);
@@ -1185,6 +1430,256 @@ public class PacketHelperDialog extends BottomPopupView {
     @Override
     public Handler getHandler() {
         return handler;
+    }
+
+    public static void performAutoSend(Context context) {
+        int chat_type = getCurrentChatType();
+        SyncUtils.runOnUiThread(() -> {
+            if (editText == null) {
+                Logger.e("PacketHelperDialog", "editText is null, cannot perform auto send");
+                return;
+            }
+
+            // 获取当前的文本内容
+            String text = editText.getText().toString();
+            if (text.isEmpty()) {
+                Logger.e("PacketHelperDialog", "Text is empty, cannot send");
+                return;
+            }
+
+            try {
+                // 默认使用element类型
+                String send_type = "element";
+                
+                // ark类型
+                if (mRgSendType != null) {
+                    int checkedId = mRgSendType.getCheckedRadioButtonId();
+                    if (checkedId != -1) {
+                        RadioButton checkedRadioButton = mRgSendType.findViewById(checkedId);
+                        if (checkedRadioButton != null) {
+                            send_type = checkedRadioButton.getText().toString();
+                        }
+                    }
+                }
+
+                ContactCompat currentContact = getContact();
+                if (currentContact == null) {
+                    Logger.e("PacketHelperDialog", "Contact is null, cannot send");
+                    return;
+                }
+
+                // ark类型
+                if (send_type.equals("ark")) {
+                    try {
+                        send_ark_msg(text, currentContact);
+                    } catch (JSONException e) {
+                        Toasts.error(editText.getContext(), "JSON语法错误");
+                    }
+                    // 自动关闭对话框 - 使用XPopup的静态引用
+                    dismissCurrentPopup();
+                    return;
+                } else if (send_type.equals("text")) {
+                    send_text_msg(text, currentContact);
+                    // 自动关闭对话框 - 使用XPopup的静态引用
+                    dismissCurrentPopup();
+                    return;
+                } else if (send_type.equals("xml")) {
+                    try {
+                        String hex = Utils.bytesToHex(QQMsgRespHandler.Companion.compressData(text));
+                        String pb = "{\n" +
+                                "    \"12\": {\n" +
+                                "        \"1\": \"hex->" + hex + "\",\n" +
+                                "        \"2\": 35\n" +
+                                "    }\n" +
+                                "}";
+                        setContentForLongmsg(pb);
+                    } catch (Exception e) {
+                        Toasts.error(editText.getContext(), "发生错误");
+                        Logger.e(e);
+                    }
+                    // 自动关闭对话框 - 使用XPopup的静态引用
+                    dismissCurrentPopup();
+                    return;
+                }
+
+                // protobuf
+                try {
+                    if (!isJSON(text)){
+                        Toasts.info(context, "无效的代码");
+                        return;
+                    }
+
+                    int rbSendBy = mRgSendBy.getCheckedRadioButtonId();
+                    if (chat_type != 1 && chat_type != 2) {
+                        Toasts.error(context, "失败");
+                        return;
+                    }
+
+                    if (rbSendBy == R.id.rb_send_by_directly) {
+                        QPacketHelperKt.sendMessage(text, peer, chatType == GROUP, send_type, isSendByLongmsg, originalPbContent);
+                        originalPbContent = "";
+                        isSendByLongmsg = false;
+                    } else if (rbSendBy == R.id.rb_send_by_longmsg) {
+                        String data = "{\n" +
+                                "  \"2\": {\n" +
+                                "    \"1\": \"MultiMsg\",\n" +
+                                "    \"2\": {\n" +
+                                "      \"1\": [\n" +
+                                "        {\n" +
+                                "          \"3\": {\n" +
+                                "            \"1\": {\n" +
+                                "              \"2\": " + text +
+                                "            }\n" +
+                                "          }\n" +
+                                "        }\n" +
+                                "      ]\n" +
+                                "    }\n" +
+                                "  }\n" +
+                                "}".trim();
+                        byte[] protoBytes = QPacketHelperKt.buildMessage(data);
+                        byte[] compressedData = compressData(protoBytes);
+
+                        long target = Long.parseLong(chatType == GROUP ? peer : getUinFromUid(peer));
+
+                        String json = "{\n" +
+                                "  \"2\": {\n" +
+                                "    \"1\": " + (chatType == C2C ? 1 : 3) + ",\n" +
+                                "    \"2\": {\n" +
+                                "      \"2\": "+ target +"\n" +
+                                "    },\n" +
+                                "    \"4\": \"hex->"+bytesToHex(compressedData)+"\"\n" +
+                                "  },\n" +
+                                "  \"15\": {\n" +
+                                "    \"1\": 4,\n" +
+                                "    \"2\": 2,\n" +
+                                "    \"3\": 9,\n" +
+                                "    \"4\": 0\n" +
+                                "  }\n" +
+                                "}".trim();
+
+                        Logger.d("ElementSender-send-by-longmsg", json);
+                        QPacketHelperKt.sendPacket("trpc.group.long_msg_interface.MsgService.SsoSendLongMsg", json);
+                    } else if (rbSendBy == R.id.rb_send_by_forwarding){
+                        String seqValue = etSeq.getText().toString().isEmpty() ? String.valueOf(ThreadLocalRandom.current().nextInt(0, 10000000)) : etSeq.getText().toString();
+                        String timestampValue = etTimestamp.getText().toString().isEmpty() ? String.valueOf(ThreadLocalRandom.current().nextInt(0, 100000)) : etTimestamp.getText().toString();
+
+                        String data = "{\"2\": {\n" +
+                                "  \"1\": \"MultiMsg\",\n" +
+                                "  \"2\": {\n" +
+                                "    \"1\": [\n" +
+                                "      {\n" +
+                                "        \"1\": {\n" +
+                                "          \"1\": "+etUin.getText()+",\n" +
+                                "          \"5\": {},\n" +
+                                "          \"6\": {},\n" +
+                                "          \"7\": {},\n" +
+                                "          \"8\": {\n" +
+                                "            \"1\": 10001,\n" +
+                                "            \"4\": \"@ouom_pub\",\n" +
+                                "            \"5\": 2\n" +
+                                "          }\n" +
+                                "        },\n" +
+                                "        \"2\": {\n" +
+                                "          \"1\": 82,\n" +
+                                "          \"2\": {},\n" +
+                                "          \"3\": {},\n" +
+                                "          \"4\": "+seqValue+",\n" +
+                                "          \"5\": "+timestampValue+",\n" +
+                                "          \"6\": "+ThreadLocalRandom.current().nextInt(0, 10000000)+",\n" +
+                                "          \"7\": 1,\n" +
+                                "          \"8\": 0,\n" +
+                                "          \"9\": 0,\n" +
+                                "          \"15\": {\n" +
+                                "            \"1\": 0,\n" +
+                                "            \"2\": 0,\n" +
+                                "            \"3\": 0,\n" +
+                                "            \"4\": \"\",\n" +
+                                "            \"5\": \"\"\n" +
+                                "          }\n" +
+                                "        },\n" +
+                                "        \"3\": {\n" +
+                                "          \"1\": {\n" +
+                                "            \"2\": " + text +
+                                "          }\n" +
+                                "        }\n" +
+                                "      }\n" +
+                                "    ]\n" +
+                                "  }\n" +
+                                "}}\n".trim();
+
+                        Logger.d("data", data);
+                        byte[] protoBytes = QPacketHelperKt.buildMessage(data);
+                        byte[] compressedData = compressData(protoBytes);
+
+                        long target = Long.parseLong(chatType == GROUP ? peer : getUinFromUid(peer));
+
+                        String json = "{\n" +
+                                "  \"2\": {\n" +
+                                "    \"1\": " + (chatType == C2C ? 1 : 3) + ",\n" +
+                                "    \"2\": {\n" +
+                                "      \"2\": "+ target +"\n" +
+                                "    },\n" +
+                                "    \"4\": \"hex->"+bytesToHex(compressedData)+"\"\n" +
+                                "  },\n" +
+                                "  \"15\": {\n" +
+                                "    \"1\": 4,\n" +
+                                "    \"2\": 2,\n" +
+                                "    \"3\": 9,\n" +
+                                "    \"4\": 0\n" +
+                                "  }\n" +
+                                "}".trim();
+
+                        Logger.d("ElementSender-send-by-forward", json);
+                        QPacketHelperKt.sendPacket("trpc.group.long_msg_interface.MsgService.SsoSendLongMsg", json);
+                    }
+                    Toasts.success(context, "请求成功");
+
+                    fadeOutAndClearBlur(decorView);
+                } catch (Exception e) {
+                    Logger.e("未适配的消息结构", e);
+                    MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(context);
+                    builder.setTitle("未适配的消息结构，请联系开发者");
+                    builder.setMessage(e.toString());
+                    builder.show();
+                    Toasts.info(context, "未适配的消息结构，请联系开发者");
+                }
+
+                // 自动关闭对话框 - 使用XPopup的静态引用
+                dismissCurrentPopup();
+            } catch (Exception e) {
+                Logger.e("未适配的消息结构", e);
+                MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(editText.getContext());
+                builder.setTitle("未适配的消息结构，请联系开发者");
+                builder.setMessage(e.toString());
+                builder.show();
+                Toasts.info(editText.getContext(), "未适配的消息结构，请联系开发者");
+            }
+        });
+    }
+    
+    // 添加一个静态变量来保存当前的弹窗实例
+    private static BasePopupView currentPopupView = null;
+    
+    // 提供一个方法来设置当前的弹窗实例
+    public static void setCurrentPopupView(BasePopupView popupView) {
+        currentPopupView = popupView;
+    }
+    
+    // 添加一个方法来关闭当前的弹窗
+    private static void dismissCurrentPopup() {
+        SyncUtils.runOnUiThread(() -> {
+            try {
+                // 使用保存的弹窗引用关闭当前弹窗
+                if (currentPopupView != null) {
+                    currentPopupView.dismiss();
+                    currentPopupView = null; // 清除引用
+                }
+                // 同时也执行模糊效果清理
+                fadeOutAndClearBlur(decorView);
+            } catch (Exception e) {
+                Logger.e("dismissCurrentPopup", e);
+            }
+        });
     }
 }
 
