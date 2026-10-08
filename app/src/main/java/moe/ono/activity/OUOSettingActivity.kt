@@ -213,7 +213,7 @@ open class OUOSettingActivity : BaseActivity() {
                     return super.onPreferenceTreeClick(preference)
                 }
                 "telegram" -> {
-                    jump(requireContext(), "https://github.com/Cattafish")
+                    jump(requireContext(), "https://b23.tv/cq2xdVi")
                     return super.onPreferenceTreeClick(preference)
                 }
                 "build_time", "build_uuid", "version","prek_enable_log", "hook_priority","heymod" -> {
@@ -225,7 +225,7 @@ open class OUOSettingActivity : BaseActivity() {
                 val intent = Intent(requireContext(), OUOSettingActivity::class.java).apply {
                     putExtra("title", it)
                     if (it == "Sigma") {
-                        putExtra("subtitle", "此窗口内的功能存在一定风险和争议，请谨慎使用")
+                        putExtra("subtitle", "请谨慎使用此窗口的功能")
                     }
                 }
                 startActivity(intent)
